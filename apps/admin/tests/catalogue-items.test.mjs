@@ -13,12 +13,15 @@ const compiled = ts.transpileModule(source, {compilerOptions: {
   module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022,
 }}).outputText;
 
-test('catalogue search queries the server for each field and clearing resets pagination', () => {
+test('catalogue search paginates and saving an edit patches the item and refreshes the list', async () => {
   const state = [];
   const requests = [];
   const pageChanges = [];
   let hook = 0;
   let number = 1;
+  let savedName;
+  let patches = 0;
+  let reloads = 0;
   const imports = {
     react: {
       useState(initial) {
@@ -30,27 +33,36 @@ test('catalogue search queries the server for each field and clearing resets pag
       useEffect() {},
     },
     'react/jsx-runtime': jsx,
-    './api': {},
+    './api': {async requestApi(base, path, token, options) {
+      assert.equal(path, '/catalogue/items/64/');
+      assert.equal(options.method, 'PATCH');
+      assert.deepEqual(Object.fromEntries(options.body), {name: 'Edited switch', price_per_unit: '42'});
+      savedName = options.body.get('name');
+      patches++;
+      return {id: 64, name: savedName};
+    }},
     './india': {inr},
     './useAdminPage': {useAdminPage(base, token, path, filters) {
       const params = new URLSearchParams(filters);
       const search = params.get('search');
       requests.push({path, search, ordering: params.get('ordering'), pageSize: params.get('page_size')});
       const result = {name: 'Ziva 1 Way Switch', product_code: '68001', hsn_sac_code: '85361010',
-        price_per_unit: '39', category_name: 'Modular Switchgear & Distribution'};
+        price_per_unit: '39', brand_category: 7, category_name: 'Modular Switchgear & Distribution'};
       const count = search ? 1 : 64;
       const size = Number(params.get('page_size'));
       const offset = (number - 1) * size;
-      return {number, setNumber: value => {number = value; pageChanges.push(value);}, data: {
+      return {number, reload: () => {reloads++;}, setNumber: value => {number = value; pageChanges.push(value);}, data: {
         count, previous: number > 1 ? 'previous' : null, next: offset + size < count ? 'next' : null,
         results: Array.from({length: Math.min(size, count - offset)}, (_, index) => ({
-          ...result, id: count - offset - index, name: `${result.name} ${count - offset - index}`,
+          ...result, id: count - offset - index, name: savedName ?? `${result.name} ${count - offset - index}`,
         })),
       }};
     }},
   };
   const module = {exports: {}};
-  new Function('require', 'module', 'exports', compiled)(name => imports[name], module, module.exports);
+  new Function('require', 'module', 'exports', 'FormData', compiled)(
+    name => imports[name], module, module.exports, function (form) {return form.data;},
+  );
   function render() {
     hook = 0;
     requests.length = 0;
@@ -90,6 +102,22 @@ test('catalogue search queries the server for each field and clearing resets pag
   assert.equal(nodes.find(node => node.type === 'button' && node.props.children === 'Next').props.disabled, true);
   findLabel(nodes, 'Search catalogue items').props.onChange({target: {value: 'Anchor'}});
   assert.equal(number, 1);
+  findLabel(render(), 'Clear catalogue search').props.onClick();
+  nodes = render();
+  nodes.find(node => node.type === 'button' && node.props.children === 'Edit').props.onClick();
+  const data = new FormData();
+  data.set('name', 'Edited switch');
+  data.set('price_per_unit', '42');
+  data.set('hsn_sac_code', '85361010');
+  data.set('brand_category', '7');
+  await render().find(node => node.type === 'dialog').props.children[1].props.onSubmit({
+    preventDefault() {}, currentTarget: {data},
+  });
+  nodes = render();
+  assert.equal(patches, 1);
+  assert.equal(reloads, 2);
+  assert.ok(nodes.some(node => node.props.children === 'Catalogue item updated.'));
+  assert.ok(nodes.some(node => node.props.title === 'Edited switch'));
 });
 
 test('catalogue navigation and page header use the Catalogue items label', () => {

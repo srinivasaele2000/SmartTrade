@@ -213,8 +213,8 @@ export default function CatalogueVault({baseUrl, token, allowed}: {baseUrl: stri
       <button disabled={!page.data.next} onClick={() => page.setNumber(page.number + 1)}>Next</button>
     </nav>}
     {extraction && <CatalogueExtractionReview baseUrl={baseUrl} token={token} documentKey={extraction.key}
-      title={extraction.title} brandName={extraction.brand_name} pageCount={extraction.page_count} onBrandProvisioned={page.reload} close={() => setExtraction(null)} onCommit={(count, discarded) => {
-        setNotice(`${count} catalogue items published. ${discarded} drafts removed.`);
+      title={extraction.title} brandName={extraction.brand_name} pageCount={extraction.page_count} onBrandProvisioned={page.reload} close={() => setExtraction(null)} onCommit={count => {
+        setNotice(`${count} catalogue items published.`);
         page.reload();
       }} />}
     {edit && <dialog ref={dialog} className="contacts-dialog" aria-labelledby="edit-catalogue-title"

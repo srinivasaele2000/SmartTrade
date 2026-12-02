@@ -1,18 +1,19 @@
 from django.db.models import Case, Exists, OuterRef, Q, When
 
-from .models import ProductVariant
+from .models import DraftCatalogueItem, ProductVariant
 
 
 def product_terms(term, prefix=''):
     fields = (
         'name', 'code', 'description', 'specifications',
         'brand_category__brand__name', 'brand_category__category__name',
-        'draftcatalogueitem__source_document__sub_category',
     )
     match = Q()
     for field in fields:
         match |= Q(**{f'{prefix}{field}__icontains': term})
-    return match
+    return match | Q(Exists(DraftCatalogueItem.objects.filter(
+        product_id=OuterRef(f'{prefix}pk'), source_document__sub_category__icontains=term,
+    )))
 
 
 def search_products(query, search, *, ranked=False):

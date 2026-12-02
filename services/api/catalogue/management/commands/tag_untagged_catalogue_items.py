@@ -2,7 +2,7 @@ from django.core.management.base import BaseCommand
 from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
 
-from catalogue.models import Brand, BrandCategory, Category, Product
+from catalogue.models import Brand, BrandCategory, Category, DraftCatalogueItem, Product
 from catalogue.tagging import category_hint, is_legacy_category, normalized_name, untagged_products
 
 
@@ -21,8 +21,8 @@ class Command(BaseCommand):
         for category in Category.objects.filter(active=True):
             targets.setdefault(normalized_name(category.name), []).append(category)
         products = Product.objects.filter(untagged_products()).select_related(
-            'brand_category__brand', 'brand_category__category', 'draftcatalogueitem__source_document',
-        ).defer('draftcatalogueitem__pack_size', 'draftcatalogueitem__source_document__last_extraction').order_by('pk')
+            'brand_category__brand', 'brand_category__category',
+        ).order_by('pk')
         if apply:
             products = products.select_for_update(of=('self',))
         changed = unresolved = 0
@@ -30,7 +30,7 @@ class Command(BaseCommand):
         moving_ids = []
         for item in products.iterator():
             link = item.brand_category
-            draft = getattr(item, 'draftcatalogueitem', None)
+            draft = DraftCatalogueItem.objects.filter(product=item).select_related('source_document').order_by('-pk').first()
             document = draft.source_document if draft else None
             brand = normalized_name(link.brand.name)
             if document and normalized_name(document.brand_name) not in (

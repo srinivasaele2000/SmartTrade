@@ -11,7 +11,8 @@ type Draft = {
 type CanonicalCategory = {id: number; name: string};
 type Category = {id: number; category__name: string; brand__company__legal_name?: string; canonical?: boolean};
 const categoryKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-type Row = Draft & {approved: boolean; association: string};
+type RowEdits = Partial<Draft & {association: string}>;
+type Row = Draft & {approved: boolean; association: string; edits?: RowEdits};
 type PageSummary = {page: number; items: number; thumbnails: number; mode?: string; vision_fallback?: string; reason?: string};
 type Diagnostics = {status?: string; pages_scanned?: number; items_extracted?: number; cropped_thumbnails_attached?: number;
   pages?: PageSummary[]; skipped_pages?: {page: number; reason: string}[]; warnings?: string[]; error?: string};
@@ -123,7 +124,7 @@ function duplicateSelections(rows: Row[]) {
   const seen = new Set<string>();
   const duplicates = new Set<number>();
   for (const row of rows) {
-    const code = row.product_code.trim();
+    const code = row.product_code.trim().toLowerCase();
     if (!code) continue;
     if (seen.has(code)) duplicates.add(row.id);
     seen.add(code);
@@ -274,9 +275,10 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
         const hints = [row.category, result.default_category ?? ''].map(categoryKey).filter(Boolean);
         const selected = hints.map(hint => options.filter(option => categoryKey(option.category__name) === hint))
           .find(matches => matches.length === 1)?.[0] ?? (!hints.length && options.length === 1 ? options[0] : undefined);
-        const association = options.some(option => String(option.id) === existing?.association)
-          ? existing?.association : selected && String(selected.id);
-        return {...row, ...existing, image_url: row.image_url, approved: existing?.approved ?? false,
+        const editedAssociation = existing?.edits?.association;
+        const association = editedAssociation === '' || options.some(option => String(option.id) === editedAssociation)
+          ? editedAssociation : selected && String(selected.id);
+        return {...row, ...existing?.edits, edits: existing?.edits, approved: existing?.approved ?? false,
           association: association ?? ''};
       });
     });
@@ -392,13 +394,13 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
 
   const pending = rows.filter(row => row.status === 'DRAFT');
   const categoriesById = new Map(categories.map(option => [String(option.id), option]));
-  const liveCodes = new Set(existingCodes);
+  const liveCodes = new Set(existingCodes.map(code => code.trim().toLowerCase()));
   const codeCounts = new Map<string, number>();
   for (const row of pending) {
-    const code = row.product_code.trim();
+    const code = row.product_code.trim().toLowerCase();
     if (code) codeCounts.set(code, (codeCounts.get(code) ?? 0) + 1);
   }
-  const isEligible = (row: Row) => row.status === 'DRAFT' && !liveCodes.has(row.product_code.trim());
+  const isEligible = (row: Row) => row.status === 'DRAFT';
   const eligible = pending.filter(isEligible);
   const eligibleCount = eligible.length;
   const selected = eligible.filter(row => row.approved);
@@ -411,7 +413,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
   const blockers = selected.flatMap(row => {
     const issues: string[] = [];
     if (!row.name?.trim()) issues.push('enter a name');
-    if (!row.product_code.trim()) issues.push('enter a code');
+    if (!row.product_code.trim().toLowerCase()) issues.push('enter a code');
     if (!/^(?:[0-9]+(?:\.[0-9]{0,4})?|\.[0-9]{1,4})$/.test(row.price_per_unit?.trim() ?? '') ||
         (row.price_per_unit?.trim().split('.')[0].replace(/^0+/, '').length ?? 0) > 14) {
       issues.push('enter a non-negative unit price with up to 14 whole digits and 4 decimal places');
@@ -444,8 +446,13 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
       ...row, approved: !allSelected && isEligible(row) && !duplicates.has(row.id),
     })));
   }
-  function update(id: number, fields: Partial<Row>) {
-    setRows(current => current.map(row => row.id === id ? {...row, ...fields} : row));
+  function update(id: number, fields: RowEdits & {approved?: boolean}) {
+    const {approved, image_url, ...edits} = fields;
+    setRows(current => current.map(row => row.id === id ? {
+      ...row, ...edits, approved: approved ?? row.approved,
+      image_url: image_url === undefined ? row.image_url : image_url,
+      edits: {...row.edits, ...edits},
+    } : row));
     setRowErrors(current => {
       if (!current[id]) return current;
       const next = {...current};
@@ -482,14 +489,14 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), PUBLISH_TIMEOUT_MS);
     try {
-      const batch = pending.map(row => row.approved && isEligible(row) ? {
+      const batch = selected.map(row => ({
         id: row.id, approved: true, name: row.name, product_code: row.product_code, hsn_sac_code: row.hsn_sac_code,
         price_per_unit: row.price_per_unit ?? '',
         ...(categoriesById.get(row.association)?.canonical
           ? {category_id: Number(row.association)} : {brand_category: Number(row.association)}),
         sub_category: row.sub_category, pack_size: row.pack_size,
-      } : {id: row.id, approved: false});
-      const result = await requestApi<{items: unknown[]; discarded: number; resolved_brand?: ReviewBrand; published_for_brand?: number}>(baseUrl, path + 'drafts/commit/', token, {
+      }));
+      const result = await requestApi<{items: unknown[]; discarded: number; resolved_brand?: ReviewBrand; published_for_brand?: number; published_from_document?: number}>(baseUrl, path + 'drafts/commit/', token, {
         method: 'POST', body: JSON.stringify({rows: batch, ...(chosenBrand && {brand_id: chosenBrand.id})}), signal: controller.signal,
       });
       if (!Array.isArray(result?.items) || result.items.length !== approvedCount ||
@@ -500,11 +507,11 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
       setRows(current => current.map(row => committed.has(row.id) ? {
         ...row, approved: false, status: committed.get(row.id) ? 'APPROVED' : 'DISCARDED',
       } : row));
-      const addedCodes = selected.map(row => row.product_code.trim()).filter(Boolean);
+      const addedCodes = selected.map(row => row.product_code.trim().toLowerCase()).filter(Boolean);
       setExistingCodes(current => [...current, ...addedCodes]);
       setSummary(current => current && {
         pending: Math.max(0, current.pending - batch.length),
-        published_from_document: current.published_from_document + result.items.length,
+        published_from_document: result.published_from_document ?? current.published_from_document + result.items.length,
         published_for_brand: result.published_for_brand ?? current.published_for_brand + result.items.length,
       });
       if (result.resolved_brand) {
@@ -512,7 +519,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
         setBrandResolved(true);
         setBrandChoice('');
       }
-      setPublishFeedback({kind: 'success', message: `${result.items.length} catalogue items published. ${result.discarded} drafts removed.`});
+      setPublishFeedback({kind: 'success', message: `${result.items.length} catalogue items published.`});
       onCommit(result.items.length, result.discarded);
     } catch (failure) {
       const unconfirmed = controller.signal.aborted || (failure instanceof ApiError &&
@@ -635,7 +642,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
     {brandFeedback && <p role="alert">{brandFeedback}</p>}
     {!!rows.length && <form aria-label="Publish catalogue items" noValidate onSubmit={commit}>
       <div className="onboarding-table"><table className="catalogue-review-table">
-        <caption>Select the products you want to publish. Unselected drafts will be removed when you publish.</caption>
+        <caption>Select the products you want to publish. Unselected drafts stay available for review.</caption>
         <colgroup>{['approve', 'page', 'image', 'name', 'code', 'hsn', 'price', 'category'].map(column =>
           <col key={column} className={'catalogue-review-col-' + column} />)}</colgroup>
         <thead><tr><th scope="col">Approve<br />
@@ -649,13 +656,13 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
           const photo = photoRequests[row.id];
           const imagePath = path + 'drafts/' + row.id + '/image/';
           const previewPath = row.image_url ? imagePath + new URL(row.image_url, window.location.origin).search : '';
-          const duplicate = row.status === 'DRAFT' && (codeCounts.get(row.product_code.trim()) ?? 0) > 1;
-          const alreadyExists = row.status === 'DRAFT' && liveCodes.has(row.product_code.trim());
+          const duplicate = row.status === 'DRAFT' && (codeCounts.get(row.product_code.trim().toLowerCase()) ?? 0) > 1;
+          const alreadyExists = row.status === 'DRAFT' && liveCodes.has(row.product_code.trim().toLowerCase());
           return <tr key={row.id} data-draft-id={row.id} tabIndex={-1}
             aria-label={`Draft ${row.id}`} className={rowErrors[row.id] ? 'catalogue-review-row-error' : undefined}>
             <td>{row.status === 'DRAFT' ? <input type="checkbox" aria-label={'Approve ' + row.product_code}
-              checked={row.approved && !alreadyExists} disabled={!editable || alreadyExists}
-              title={alreadyExists ? 'This product code is already in the catalogue. Change it to select this draft.' : undefined} onChange={event => update(row.id, {approved: event.target.checked})} /> : <span className="status-pill" data-status={row.status}>{row.status === 'APPROVED' ? 'Published' : 'Removed'}</span>}</td>
+              checked={row.approved} disabled={!editable}
+              title={alreadyExists ? 'Publishing updates the existing item.' : undefined} onChange={event => update(row.id, {approved: event.target.checked})} /> : <span className="status-pill" data-status={row.status}>{row.status === 'APPROVED' ? 'Published' : 'Removed'}</span>}</td>
             <td>{row.page}</td>
             <td><div className="catalogue-review-photo">
               {previewPath && <Thumbnail key={previewPath} baseUrl={baseUrl} token={token} path={previewPath} />}
@@ -692,8 +699,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
               </details>
             </td>
             <td><input aria-label={'Code for row ' + row.id} value={row.product_code} maxLength={100} required={row.approved}
-              disabled={!editable} onChange={event => update(row.id, {product_code: event.target.value,
-                ...(liveCodes.has(event.target.value.trim()) ? {approved: false} : {})})} />
+              disabled={!editable} onChange={event => update(row.id, {product_code: event.target.value})} />
               {duplicate && <span className="status-pill catalogue-review-code-badge" data-status="PENDING">Duplicate code in batch</span>}
               {alreadyExists && <span className="status-pill catalogue-review-code-badge" data-status="PENDING">Already in catalogue</span>}
             </td>
@@ -729,7 +735,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
         {approvedCount > 0 && publishDisabled && <div role="status" aria-label="Why publishing is blocked">
           {busy && <p>Wait for the current review operation to finish.</p>}
           <ul>{blockers.map(({row, message}) => <li key={row.id}>
-            Page {row.page ?? '—'}, draft {row.id} ({row.product_code.trim() || 'no product code'}) · {message}.
+            Page {row.page ?? '—'}, draft {row.id} ({row.product_code.trim().toLowerCase() || 'no product code'}) · {message}.
           </li>)}
           {photoUpdates.map(row => <li key={`photo-${row.id}`}>Draft {row.id} ({row.product_code}) · photo update in progress.</li>)}</ul>
         </div>}

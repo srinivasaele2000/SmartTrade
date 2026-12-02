@@ -3,7 +3,6 @@ from io import BytesIO
 from pathlib import PurePath
 from uuid import uuid4
 import re
-from collections import Counter, defaultdict
 
 from PIL import Image, ImageOps
 from django.core.files.base import ContentFile
@@ -20,7 +19,8 @@ from rest_framework.views import APIView
 
 from companies.permissions import HasStaffPermission
 from .brands import brand_metadata, eligible_brands, get_or_provision_verified_brand, resolve_document_brand
-from .items import ItemFields, ItemOutput, catalogue_product, lock_product_codes
+from .identity import brand_products, catalogue_identity, lock_catalogue_brands
+from .items import ItemFields, ItemOutput, catalogue_product
 from .pdf_inspection import stored_page_count
 from .media import storage, validate_file, validate_image
 from .views import eligible_products
@@ -230,15 +230,14 @@ class StaffExtraction(APIView):
             with transaction.atomic():
                 document = get_object_or_404(CatalogueDocument.objects.select_for_update(), pk=document.pk, is_active=True)
                 drafts = document.draft_items.filter(status=DraftCatalogueItem.Status.DRAFT)
-                reviewed = {(page, code_value(code)) for page, code in
+                reviewed = {(page, code_value(code).lower()) for page, code in
                             document.draft_items.exclude(status=DraftCatalogueItem.Status.DRAFT)
                             .values_list('page', 'product_code')}
                 image_storage = DraftCatalogueItem._meta.get_field('image').storage
-                existing = set()
                 draft_count = 0
                 rows_to_save = []
                 for candidate in candidates:
-                    if (candidate.page, candidate.product_code) not in reviewed:
+                    if (candidate.page, code_value(candidate.product_code).lower()) not in reviewed:
                         clean_name, banner = (candidate.name, '') if candidate.from_vision else normalize_item_name(
                             candidate.name, family_hint,
                         )
@@ -247,15 +246,17 @@ class StaffExtraction(APIView):
                 append = (batch['append'] and not batch['replace_on_items']) or not rows_to_save or (
                     not progressive and progress and progress['processed_through'] < progress['end_page']
                 )
-                draft_skus = defaultdict(list)
-                gallery_skus = Counter((candidate.page, candidate.product_code) for candidate, _, _ in rows_to_save
-                                       if candidate.gallery_crop)
+                draft_skus = {}
                 if append:
-                    for item in drafts.filter(page__in={page for page, _ in gallery_skus}).select_for_update():
-                        draft_skus[(item.page, code_value(item.product_code))].append(item)
-                    pairs = list(drafts.values_list('product_code', 'name'))
-                    existing = {(code_value(code), name) for code, name in pairs}
-                    draft_count = len(pairs)
+                    for item in drafts.order_by('-pk'):
+                        key = (item.page, code_value(item.product_code).lower())
+                        if key in draft_skus:
+                            if item.image:
+                                transaction.on_commit(partial(image_storage.delete, item.image.name), robust=True)
+                            item.delete()
+                        else:
+                            draft_skus[key] = item
+                    draft_count = len(draft_skus)
                 else:
                     for image in drafts.exclude(image='').values_list('image', flat=True):
                         transaction.on_commit(partial(image_storage.delete, image), robust=True)
@@ -268,35 +269,28 @@ class StaffExtraction(APIView):
                     if not is_legacy_category(link.category.name, link.brand.name)
                 }
                 for candidate, clean_name, banner in rows_to_save:
-                    pair = (candidate.product_code, clean_name)
-                    key = (candidate.page, candidate.product_code)
-                    matches = draft_skus.get(key, [])
-                    if append and candidate.gallery_crop and gallery_skus[key] == 1 and len(matches) == 1:
-                        item = matches[0]
-                        if not item.image:
-                            item.image.save('thumbnail.png', ContentFile(candidate.image), save=False)
-                            saved.append(item.image)
-                            item.save(update_fields=['image'])
-                            cropped_attached += 1
-                        continue
-                    if append and pair in existing:
-                        continue
-                    if draft_count >= MAX_ROWS:
+                    key = (candidate.page, code_value(candidate.product_code).lower())
+                    item = draft_skus.get(key)
+                    if item is None and draft_count >= MAX_ROWS:
                         raise serializers.ValidationError({'file': f'This catalogue can hold up to {MAX_ROWS} pending drafts. Publish or discard drafts before adding another batch.'})
-                    existing.add(pair)
-                    draft_count += 1
                     hint = category_hint(document=document, hsn=candidate.hsn_sac_code, name=clean_name)
                     category = categories.get(normalized_name(candidate.category or banner or '')) or hint or ''
-                    item = DraftCatalogueItem(source_document=document, page=candidate.page,
-                        name=clean_name, product_code=candidate.product_code, hsn_sac_code=candidate.hsn_sac_code,
+                    changes = dict(name=clean_name, product_code=candidate.product_code, hsn_sac_code=candidate.hsn_sac_code,
                         price_per_unit=candidate.price_per_unit, category=category,
                         pack_size=candidate.pack_size, sub_category=(candidate.sub_category or family_hint)[:120],
                         specifications=candidate.specifications)
-                    if candidate.image:
+                    if item is None:
+                        item = DraftCatalogueItem(source_document=document, page=candidate.page, **changes)
+                        draft_count += 1
+                        added += 1
+                    elif not candidate.gallery_crop:
+                        for field, value in changes.items():
+                            setattr(item, field, value)
+                    if candidate.image and not item.image:
                         item.image.save('thumbnail.png', ContentFile(candidate.image), save=False)
                         saved.append(item.image)
                     item.save()
-                    added += 1
+                    draft_skus[key] = item
                     cropped_attached += int(candidate.gallery_crop)
                 rows = DraftOutput(document.draft_items.order_by('id'), many=True).data
                 diagnostics['cropped_thumbnails_attached'] = diagnostics.get('cropped_thumbnails_attached', 0) + cropped_attached
@@ -325,8 +319,10 @@ class StaffExtraction(APIView):
             if not is_legacy_category(row['category__name'], row['brand__name'])
         ]
         pending = [row for row in rows if row['status'] == DraftCatalogueItem.Status.DRAFT]
+        pending_codes = {row['product_code'].strip().lower() for row in pending}
         existing_codes = Product.objects.filter(
-            code__in={row['product_code'].strip() for row in pending},
+            brand_category__brand=brand,
+            code__isnull=False,
         ).order_by('code').values_list('code', flat=True).distinct()
         published = eligible_products()
         canonical = [
@@ -343,12 +339,12 @@ class StaffExtraction(APIView):
                          'diagnostics': document.last_extraction,
                          'summary': {
                              'pending': len(pending),
-                             'published_from_document': published.filter(draftcatalogueitem__source_document=document).count(),
+                             'published_from_document': published.filter(draftcatalogueitem__source_document=document).distinct().count(),
                              'published_for_brand': published.filter(
                                  brand_category__brand_id__in=associations.values('brand_id'),
                              ).count(),
                          },
-                         'existing_codes': list(existing_codes),
+                         'existing_codes': [code for code in existing_codes if code.strip().lower() in pending_codes],
                          **({'batch': batch} if batch else {})})
 
     @staticmethod
@@ -481,7 +477,7 @@ class CommitDrafts(StaffExtraction):
                         continue
                     values = item.validated_data
                     code = values['product_code']
-                    code_rows.setdefault(code, []).append((draft.pk, label))
+                    code_rows.setdefault((association.brand_id, catalogue_identity(code, values['name'])), []).append((draft.pk, label))
                     draft.sub_category = row.get('sub_category', draft.sub_category or family)
                     if 'pack_size' in row:
                         draft.pack_size = {key: value for key, value in row['pack_size'].items() if value}
@@ -489,15 +485,11 @@ class CommitDrafts(StaffExtraction):
                                                 sub_category=draft.sub_category, extracted_specs=draft.specifications)
                     approved.append((draft, product, label))
 
-                lock_product_codes(code_rows)
-                conflicts = set(Product.objects.filter(code__in=code_rows).values_list('code', flat=True))
-                for code, entries in code_rows.items():
-                    if code in conflicts or len(entries) > 1:
-                        message = 'Already in catalogue. Change this code or uncheck the draft.' if code in conflicts else (
-                            'Duplicate code in batch. Change this code or select only one occurrence.'
-                        )
+                for entries in code_rows.values():
+                    if len(entries) > 1:
                         for draft_id, label in entries:
-                            row_errors[str(draft_id)] = {'draft': label, 'product_code': message}
+                            row_errors[str(draft_id)] = {'draft': label, 'product_code':
+                                'Duplicate code in batch. Change this code or select only one occurrence.'}
                 if row_errors:
                     raise serializers.ValidationError({'row_errors': row_errors})
                 if approved and explicit_brand:
@@ -505,11 +497,44 @@ class CommitDrafts(StaffExtraction):
                     if input_data.validated_data.keys() & {'brand_id', 'company_id'}:
                         document.brand_name = brand.name
                     document.save(update_fields=['resolved_brand', 'brand_name'])
-                Product.objects.bulk_create([product for _, product, _ in approved])
-                images = {}
+                brand_ids = {brand_id for brand_id, _ in code_rows}
+                lock_catalogue_brands(brand_ids)
+                existing = {}
+                if brand_ids:
+                    for product in brand_products(brand_ids):
+                        key = (product.brand_category.brand_id, catalogue_identity(product.code, product.name))
+                        if key in code_rows:
+                            existing.setdefault(key, product)
+                inserts, updates = [], []
+                for _, product, _ in approved:
+                    key = (product.brand_category.brand_id, catalogue_identity(product.code, product.name))
+                    previous = existing.get(key)
+                    if previous:
+                        product.pk = previous.pk
+                        product.code = previous.code
+                        product.specifications = {**previous.specifications, **product.specifications}
+                        product.updated_at = now()
+                        updates.append(product)
+                    else:
+                        inserts.append(product)
+                Product.objects.bulk_create(inserts)
+                if updates:
+                    Product.objects.bulk_update(updates, ['brand_category', 'name', 'specifications',
+                                                          'catalogue_price', 'currency', 'state', 'updated_at'])
+                updated_ids = {product.pk for product in updates}
+                images = {media.product_id: media for media in ProductMedia.objects.filter(
+                    product_id__in=updated_ids, kind=ProductMedia.Kind.IMAGE,
+                )}
+                new_images = []
                 for draft, product, label in approved:
                     if draft.image:
-                        images[product.pk] = self.save_image(draft, product, label, files, saved)
+                        previous = images.get(product.pk)
+                        image = self.save_image(draft, product, label, files, saved)
+                        if previous:
+                            previous.delete()
+                            transaction.on_commit(partial(files.delete, previous.storage_name), robust=True)
+                        images[product.pk] = image
+                        new_images.append(image)
                     draft.name = product.name
                     draft.product_code = product.code
                     draft.hsn_sac_code = product.specifications['HSN']
@@ -517,7 +542,7 @@ class CommitDrafts(StaffExtraction):
                     draft.category = product.brand_category.category.name
                     draft.product = product
                     draft.status = DraftCatalogueItem.Status.APPROVED
-                ProductMedia.objects.bulk_create(list(images.values()))
+                ProductMedia.objects.bulk_create(new_images)
                 DraftCatalogueItem.objects.bulk_update(
                     list(drafts.values()), ['name', 'product_code', 'hsn_sac_code', 'price_per_unit', 'category',
                                             'sub_category', 'pack_size', 'product', 'status'],
@@ -526,16 +551,21 @@ class CommitDrafts(StaffExtraction):
                 created = ItemOutput([product for _, product, _ in approved], many=True,
                                      context={'request': request, 'images': images}).data
                 CatalogueAudit.objects.bulk_create([
-                    CatalogueAudit(actor=request.user, action='PRODUCT_CREATED', product=product,
+                    CatalogueAudit(actor=request.user, action='PRODUCT_UPDATED' if product.pk in updated_ids else 'PRODUCT_CREATED', product=product,
                                    brand=product.brand_category.brand, company_id=product.brand_category.brand.company_id,
                                    snapshot=result)
                     for (_, product, _), result in zip(approved, created, strict=True)
                 ])
-                if approved and explicit_brand:
+                if approved:
+                    published = eligible_products()
                     brand_result = {
-                        'resolved_brand': brand_metadata(brand),
-                        'published_for_brand': eligible_products().filter(brand_category__brand=brand).count(),
+                        'published_from_document': published.filter(
+                            draftcatalogueitem__source_document=document,
+                        ).distinct().count(),
+                        'published_for_brand': published.filter(brand_category__brand=brand).count(),
                     }
+                    if explicit_brand:
+                        brand_result['resolved_brand'] = brand_metadata(brand)
         except Exception as error:
             for name in saved:
                 files.delete(name)

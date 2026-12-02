@@ -121,8 +121,7 @@ class NearbyDealers(APIView):
                 continue
             nearby.append((distance, branch))
         prefetch_related_objects([branch for _, branch in nearby], Prefetch(
-            'listings', queryset=listings.select_related('product__brand_category__category',
-                                                      'product__draftcatalogueitem__source_document'),
+            'listings', queryset=listings.select_related('product__brand_category__category').prefetch_related('product__draftcatalogueitem_set__source_document'),
             to_attr='discovery_listings',
         ))
         matches = []
@@ -131,7 +130,7 @@ class NearbyDealers(APIView):
             def matches_search(offer):
                 product = offer.product
                 association = product.brand_category
-                draft = getattr(product, 'draftcatalogueitem', None)
+                draft = max(product.draftcatalogueitem_set.all(), key=lambda item: item.pk, default=None)
                 sub_category = draft.source_document.sub_category if draft else ''
                 variant = offer.variant
                 haystack = ' '.join((

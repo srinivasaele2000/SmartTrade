@@ -155,4 +155,4 @@ class DraftCatalogueItem(models.Model):
     specifications = models.JSONField(default=dict, blank=True)
     image = models.ImageField(upload_to=extracted_image_path, storage=vault_storage, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT)
-    product = models.OneToOneField(Product, on_delete=models.PROTECT, null=True, blank=True)
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, null=True, blank=True)

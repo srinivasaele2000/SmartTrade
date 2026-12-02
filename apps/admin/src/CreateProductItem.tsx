@@ -69,7 +69,8 @@ export default function CreateProductItem({baseUrl, token}: {baseUrl: string; to
     if (body) {
       const image = body.get('image');
       if (image instanceof File && !image.name) body.delete('image');
-      if (!action.item.hsn_sac_code && body.get('hsn_sac_code') === '') body.delete('hsn_sac_code');
+      if (body.get('hsn_sac_code') === action.item.hsn_sac_code) body.delete('hsn_sac_code');
+      if (body.get('brand_category') === String(action.item.brand_category)) body.delete('brand_category');
     }
     setBusy(true); setError(''); setNotice('');
     try {
@@ -184,7 +185,7 @@ export default function CreateProductItem({baseUrl, token}: {baseUrl: string; to
         {action.type === 'edit' ? <>
           <label>Product name <input name="name" required maxLength={200} defaultValue={action.item.name} /></label>
           <label>Product code <input name="product_code" required maxLength={100} defaultValue={action.item.product_code} /></label>
-          <label>HSN / SAC code <input name="hsn_sac_code" inputMode="numeric" pattern="[0-9]{4,8}" required={Boolean(action.item.hsn_sac_code)}
+          <label>HSN / SAC code <input name="hsn_sac_code" inputMode="numeric"
             defaultValue={action.item.hsn_sac_code} /></label>
           <label>List price per unit (₹) <input name="price_per_unit" type="number" min="0" step="0.0001" required
             defaultValue={action.item.price_per_unit} /></label>

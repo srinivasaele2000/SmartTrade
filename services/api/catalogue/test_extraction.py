@@ -711,9 +711,15 @@ class CatalogueExtractionTests(TestCase):
         rows = second.data['rows']
         self.assertEqual(rows[:len(first_rows)], first_rows)
         self.assertEqual([(row['page'], row['product_code']) for row in rows],
-                         [(1, 'PAGE-1'), (1, 'SO-002'), (2, 'PAGE-2'), (3, 'PAGE-3')])
+                         [(1, 'PAGE-1'), (1, 'SO-002'), (2, 'PAGE-2'), (2, 'SO-002'), (3, 'PAGE-3'), (3, 'SO-002')])
         self.assertEqual(self.client.post(url, {'start_page': 2, 'append': True}, format='json').data['rows'], rows)
         self.assertEqual(self.client.get(url).data['rows'], rows)
+        draft = self.document.draft_items.get(page=2, product_code='PAGE-2')
+        self.document.draft_items.filter(pk=draft.pk).update(product_code='page-2', price_per_unit=1)
+        refreshed = self.client.post(url, {'start_page': 2, 'end_page': 2, 'append': True}, format='json')
+        self.assertEqual(refreshed.status_code, 200, refreshed.data)
+        draft.refresh_from_db()
+        self.assertEqual((draft.product_code, str(draft.price_per_unit)), ('PAGE-2', '125.5000'))
         for data, message in (
             ({'start_page': 3, 'end_page': 2}, 'The end page must be at or after the start page.'),
             ({'start_page': 2, 'end_page': 4}, "Page range 2-4 exceeds the PDF's 3 pages."),
@@ -1092,10 +1098,9 @@ class CatalogueExtractionTests(TestCase):
         rejected = self.client.post(self.base + 'drafts/commit/', {'rows': rows}, format='json')
         self.assertEqual(rejected.status_code, 400, rejected.data)
         errors = rejected.data['field_errors']['row_errors']
-        self.assertEqual(set(errors), {str(draft.pk) for draft in drafts[:4]})
+        self.assertEqual(set(errors), {str(draft.pk) for draft in drafts[:2]})
         for draft in drafts[:2]:
             self.assertIn('Duplicate code in batch', errors[str(draft.pk)]['product_code'])
-        self.assertIn('Already in catalogue', errors[str(drafts[2].pk)]['product_code'])
         self.assertEqual(self.document.draft_items.filter(status='DRAFT').count(), 5)
         self.assertFalse(Product.objects.filter(code='FRESH').exists())
 
@@ -1108,6 +1113,76 @@ class CatalogueExtractionTests(TestCase):
             'pending': 0, 'published_from_document': 3, 'published_for_brand': 4,
         })
 
+
+    def test_selected_draft_updates_same_brand_code_and_keeps_unselected_drafts(self):
+        existing = Product.objects.create(
+            brand_category=self.association, name='Old name', code=' AbC-1 ', unit='each',
+            catalogue_price=3, currency='INR', state='PUBLISHED',
+        )
+        self.document.draft_items.create(
+            page=1, name='Previous draft', product_code='ABC-1', status='APPROVED', product=existing,
+        )
+        selected = self.document.draft_items.create(page=2, name='New name', product_code='abc-1')
+        unselected = self.document.draft_items.create(page=2, name='Keep', product_code='KEEP')
+        row = {'id': selected.pk, 'approved': True, 'name': selected.name, 'product_code': selected.product_code,
+               'price_per_unit': '15.50', 'hsn_sac_code': '8536', 'brand_category': self.association.pk}
+        response = self.client.post(self.base + 'drafts/commit/', {'rows': [row]}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['items'][0]['id'], existing.pk)
+        existing.refresh_from_db()
+        self.assertEqual((existing.name, str(existing.catalogue_price), existing.unit), ('New name', '15.5000', 'each'))
+        unselected.refresh_from_db()
+        self.assertEqual(unselected.status, 'DRAFT')
+        self.assertEqual(Product.objects.count(), 1)
+        self.assertEqual(self.client.get('/api/v1/catalogue/items/').data['count'], 1)
+        self.assertEqual(self.client.get(self.base + 'extract/').data['summary']['published_from_document'], 1)
+
+    def test_item_edit_persists_and_duplicate_code_is_scoped_to_brand(self):
+        path = '/api/v1/catalogue/items/'
+        values = {'name': 'Switch', 'product_code': 'ABC-2', 'price_per_unit': '10.00',
+                  'hsn_sac_code': '8536', 'brand_category': self.association.pk}
+        created = self.client.post(path, values, format='multipart')
+        self.assertEqual(created.status_code, 201, created.data)
+        pk = created.data['id']
+        response = self.client.patch(f'{path}{pk}/', {
+            'name': 'Edited switch', 'hsn_sac_code': '', 'price_per_unit': '11.25',
+        }, format='multipart')
+        self.assertEqual(response.status_code, 200, response.data)
+        item = Product.objects.get(pk=pk)
+        self.assertEqual((item.name, str(item.catalogue_price), item.specifications['HSN']),
+                         ('Edited switch', '11.2500', ''))
+        duplicate = self.client.post(path, {**values, 'product_code': ' abc-2 '}, format='multipart')
+        self.assertContains(duplicate, 'already in use for this brand', status_code=400)
+        other_link = BrandCategory.objects.create(
+            brand=Brand.objects.create(company=self.association.brand.company, name='Another brand'),
+            category=self.association.category,
+        )
+        other = self.client.post(path, {**values, 'brand_category': other_link.pk}, format='multipart')
+        self.assertEqual(other.status_code, 201, other.data)
+        second = self.client.post(path, {**values, 'product_code': 'SECOND'}, format='multipart')
+        collision = self.client.patch(f"{path}{second.data['id']}/", {'product_code': 'abc-2'}, format='json')
+        self.assertContains(collision, 'already in use for this brand', status_code=400)
+        self.assertEqual(Product.objects.get(pk=second.data['id']).code, 'SECOND')
+
+    def test_duplicate_migration_keeps_newest_and_repoints_drafts(self):
+        from importlib import import_module
+        from django.apps import apps
+
+        migration = import_module('catalogue.migrations.0016_merge_duplicate_products')
+        old = Product.objects.create(brand_category=self.association, name='Old', code=' ABC-3 ', unit='each')
+        new = Product.objects.create(brand_category=self.association, name='New', code='abc-3', unit='each')
+        draft = self.document.draft_items.create(
+            page=1, name='Old', product_code='ABC-3', status='APPROVED', product=old,
+        )
+        with connection.cursor() as cursor:
+            if connection.vendor == 'postgresql':
+                cursor.execute('SET CONSTRAINTS ALL IMMEDIATE')
+            editor = type('MigrationEditor', (), {'connection': connection, 'execute': cursor.execute})
+            migration.deduplicate(apps, editor)
+            migration.deduplicate(apps, editor)
+        self.assertFalse(Product.objects.filter(pk=old.pk).exists())
+        draft.refresh_from_db()
+        self.assertEqual(draft.product_id, new.pk)
 
     def test_legacy_tagging_preview_apply_and_filter_composition(self):
         roma = Category.objects.create(name='ROMA')

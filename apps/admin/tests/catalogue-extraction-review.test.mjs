@@ -133,6 +133,21 @@ test('completed rows render before the next chunk finishes and cancel keeps the 
   assert.equal(get('append').checked, true);
 });
 
+test('appending accepts refreshed extraction fields and keeps deliberate row edits', async () => {
+  const row = {id: 11, product_code: 'SKU-11', status: 'DRAFT', association: '7',
+    name: 'Original name', category: 'Switches', price_per_unit: '10.00'};
+  const get = review(undefined, async () => ({
+    rows: [{...row, name: 'New extraction', price_per_unit: '30.00'}],
+    categories: [{id: 7, category__name: 'Switches'}],
+    batch: {processed_through: 1, added: 0, replaced: false},
+  }), [row]);
+  get('Name for row 11').onChange({target: {value: 'Staff edit'}});
+  get('append').onChange({target: {checked: true}});
+  await get('Extract catalogue batch').onSubmit({preventDefault() {}});
+  assert.equal(get('Name for row 11').value, 'Staff edit');
+  assert.equal(get('Price for row 11').value, '30.00');
+});
+
 test('a blank first chunk defers replacement and partial chunks retry only unprocessed pages', async () => {
   const requests = [];
   const get = review(undefined, async (_base, _path, _token, options) => {
@@ -238,7 +253,7 @@ test('publishing 331 approvals submits once and keeps progress and errors beside
 });
 
 
-test('review shows pending and published counts, skips catalogue codes and selects one of each duplicate', () => {
+test('review shows pending and published counts, allows catalogue updates and selects one of each duplicate', () => {
   const rows = ['SAME', 'SAME', 'LIVE'].map((product_code, i) => ({
     id: i + 1, product_code, status: 'DRAFT', association: '7',
   }));
@@ -249,17 +264,35 @@ test('review shows pending and published counts, skips catalogue codes and selec
   assert.deepEqual(cards.map(card => card.props.children[1].props.children), [3, 2, 17]);
   assert.ok(get('Duplicate code in batch'));
   assert.ok(get('Already in catalogue'));
-  assert.equal(get('Approve LIVE').disabled, true);
+  assert.equal(get('Approve LIVE').disabled, false);
   get('Select all eligible rows').onChange();
   assert.equal(get('Approve SAME').checked, true);
-  assert.equal(get('Publish selected items (1)').disabled, false);
+  assert.equal(get('Publish selected items (2)').disabled, false);
   // The second occurrence can be selected manually, then reduced to one in a click.
   const second = get('Draft 2').children[0].props.children.props;
   assert.equal(second.checked, false);
   second.onChange({target: {checked: true}});
-  assert.equal(get('Publish selected items (2)').disabled, true);
+  assert.equal(get('Publish selected items (3)').disabled, true);
   get('Uncheck duplicates (1)').onClick();
-  assert.equal(get('Publish selected items (1)').disabled, false);
+  assert.equal(get('Publish selected items (2)').disabled, false);
+});
+
+test('individual checkbox toggles an existing code and submits only the checked draft', async () => {
+  let payload;
+  const get = review(undefined, async (base, path, token, options) => {
+    payload = JSON.parse(options.body);
+    return {items: [{id: 19}], discarded: 0};
+  }, [
+    {id: 11, product_code: 'new', status: 'DRAFT', association: '7'},
+    {id: 12, product_code: 'live', status: 'DRAFT', association: '7'},
+  ], undefined, {existingCodes: ['LIVE']});
+  get('Approve new').onChange({target: {checked: true}});
+  assert.equal(get('Approve new').checked, true);
+  get('Approve new').onChange({target: {checked: false}});
+  get('Approve live').onChange({target: {checked: true}});
+  await get('Publish catalogue items').onSubmit({preventDefault() {}});
+  assert.deepEqual(payload.rows.map(row => [row.id, row.approved]), [[12, true]]);
+  assert.equal(get('Approve new').checked, false);
 });
 
 test('structured API errors highlight and scroll to the exact draft IDs', async () => {

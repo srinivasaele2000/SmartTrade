@@ -1,8 +1,8 @@
 from decimal import Decimal
 from uuid import uuid4
 
-from django.db import IntegrityError, connection, transaction
-from django.db.models import Case, Count, F, TextField, Value, When
+from django.db import IntegrityError, transaction
+from django.db.models import Case, Count, F, OuterRef, Subquery, TextField, Value, When
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Coalesce, Length, Lower, NullIf, Replace, Substr, Trim
 from django.shortcuts import get_object_or_404
@@ -13,10 +13,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from companies.permissions import HasStaffPermission
+from .identity import lock_catalogue_brands, require_available_code
 from .media import attachment, media_url, storage, validate_file
 from .search import search_products
 from .tagging import category_filter, is_legacy_category
-from .models import BrandCategory, Product, ProductMedia
+from .models import BrandCategory, DraftCatalogueItem, Product, ProductMedia
 from .views import Pages, audit, eligible_products, products
 
 
@@ -25,7 +26,10 @@ def item_hsn(product):
 
 
 def with_sub_category(query):
-    filename = 'draftcatalogueitem__source_document__filename'
+    drafts = DraftCatalogueItem.objects.filter(product_id=OuterRef('pk')).order_by('-pk')
+    query = query.alias(source_filename=Subquery(drafts.values('source_document__filename')[:1]),
+                        source_sub_category=Subquery(drafts.values('source_document__sub_category')[:1]))
+    filename = 'source_filename'
     family = Case(
         When(**{filename + '__iendswith': '.pdf'}, then=Trim(Replace(Replace(
             Substr(filename, 1, Length(filename) - 4), Value('_'), Value(' '),
@@ -36,7 +40,7 @@ def with_sub_category(query):
         NullIf(Trim(KeyTextTransform('Sub-category', 'specifications')), Value('')),
         NullIf(Trim(KeyTextTransform('Series', 'specifications')), Value('')),
         NullIf(family, Value('')),
-        NullIf(NullIf(F('draftcatalogueitem__source_document__sub_category'), Value('OTHER')), Value('')),
+        NullIf(NullIf(F('source_sub_category'), Value('OTHER')), Value('')),
         Value(''), output_field=TextField(),
     )).annotate(sub_category_key=Lower(F('sub_category_label')))
 
@@ -94,22 +98,6 @@ class ItemInput(ItemFields):
         return upload
 
 
-def lock_product_codes(codes):
-    if codes and connection.vendor == 'postgresql':
-        with connection.cursor() as cursor:
-            cursor.execute(
-                'SELECT pg_advisory_xact_lock(46123802, hashtext(code)) '
-                'FROM unnest(%s::text[]) AS codes(code) ORDER BY code COLLATE "C"',
-                [list(codes)],
-            )
-
-
-def require_available_code(code, *, exclude=None):
-    lock_product_codes([code])
-    if Product.objects.filter(code=code).exclude(pk=exclude).exists():
-        raise serializers.ValidationError({'product_code': 'This product code is already in use.'})
-
-
 def catalogue_product(fields, *, pack_size=None, sub_category=None, extracted_specs=None):
     specifications = {**(extracted_specs or {}), 'HSN': fields['hsn_sac_code']}
     if sub_category:
@@ -124,7 +112,7 @@ def catalogue_product(fields, *, pack_size=None, sub_category=None, extracted_sp
 
 
 def create_catalogue_item(request, fields, saved_files, *, pack_size=None):
-    require_available_code(fields['product_code'])
+    require_available_code(fields['brand_category'].brand_id, fields['product_code'], fields['name'])
     product = catalogue_product(fields, pack_size=pack_size)
     product.save(force_insert=True)
     upload = fields.get('image')
@@ -205,6 +193,7 @@ class CatalogueItemDetail(APIView):
 
     def patch(self, request, pk):
         serializer = ItemInput(data=request.data, partial=True)
+        serializer.fields['hsn_sac_code'].allow_blank = True
         serializer.is_valid(raise_exception=True)
         fields = serializer.validated_data
         upload = fields.get('image')
@@ -212,13 +201,15 @@ class CatalogueItemDetail(APIView):
         files = storage()
         try:
             with transaction.atomic():
+                brand_id = get_object_or_404(Product, pk=pk).brand_category.brand_id
+                lock_catalogue_brands([brand_id])
                 item = get_object_or_404(eligible_products().select_for_update(of=('self',)), pk=pk,
                                          catalogue_price__isnull=False)
                 association = fields.get('brand_category')
                 if association and association.brand_id != item.brand_category.brand_id:
                     raise serializers.ValidationError({'brand_category': 'Choose a category for the current brand.'})
-                if 'product_code' in fields and fields['product_code'] != item.code:
-                    require_available_code(fields['product_code'], exclude=item.pk)
+                require_available_code(brand_id, fields.get('product_code', item.code),
+                                       fields.get('name', item.name), exclude=item.pk)
                 for source, target in [('name', 'name'), ('product_code', 'code'),
                                        ('price_per_unit', 'catalogue_price'), ('brand_category', 'brand_category')]:
                     if source in fields:

@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from companies.models import CompanyProfile
 from companies.permissions import HasStaffPermission, IsCompanyAccount
+from .identity import lock_catalogue_brands, require_available_code
 from .models import Brand, BrandCategory, CatalogueAudit, Category, Product, ProductVariant
 from .search import search_products
 from .tagging import LEGACY_CATEGORY_PATTERN, category_filter, untagged_products
@@ -217,6 +218,8 @@ class OwnerCatalogue(APIView):
             raise PermissionDenied('Brand belongs to another company.')
         try:
             with transaction.atomic():
+                if resource == 'products':
+                    require_available_code(data['brand_category'].brand_id, data['code'], data['name'])
                 item = serializer.save(**({'company': company} if resource == 'brands' else {}))
                 audit(request, f'{resource.upper().replace("-", "_")}_CREATED', item, serializer.data)
         except IntegrityError:
@@ -230,11 +233,17 @@ class OwnerProduct(APIView):
     @transaction.atomic
     def patch(self, request, pk):
         company = owner(request)
-        item = get_object_or_404(Product.objects.select_for_update(), pk=pk, brand_category__brand__company=company)
+        scope = Product.objects.filter(brand_category__brand__company=company)
+        brand_id = get_object_or_404(scope, pk=pk).brand_category.brand_id
+        lock_catalogue_brands([brand_id])
+        item = get_object_or_404(scope.select_for_update(), pk=pk)
         serializer = ProductSerializer(item, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         try:
             with transaction.atomic():
+                data = serializer.validated_data
+                if 'code' in data or 'name' in data:
+                    require_available_code(brand_id, data.get('code', item.code), data.get('name', item.name), exclude=item.pk)
                 serializer.save()
                 audit(request, 'PRODUCT_UPDATED', item, serializer.data)
         except IntegrityError:
