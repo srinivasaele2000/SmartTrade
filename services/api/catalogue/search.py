@@ -6,7 +6,7 @@ from .models import DraftCatalogueItem, ProductVariant
 def product_terms(term, prefix=''):
     fields = (
         'name', 'code', 'description', 'specifications',
-        'brand_category__brand__name', 'brand_category__category__name',
+        'brand_category__brand__name', 'brand_category__category__name', 'curated_sub_category__name',
     )
     match = Q()
     for field in fields:

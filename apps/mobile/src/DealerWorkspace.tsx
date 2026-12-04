@@ -60,8 +60,8 @@ function Workspace({api, token, expired, onOpenOrders}: {api: ApiClient; token: 
   const [brand, setBrand] = useState(''), [search, setSearch] = useState(''), [appliedSearch, setAppliedSearch] = useState(''), [productPage, setProductPage] = useState(1);
   const products = useResource(useCallback(async signal => {
     if (!brand || tab !== 'Listings' || inventory === null || editing) return null;
-    return api.products({ brand, search: appliedSearch }, productPage, signal);
-  }, [api, brand, appliedSearch, productPage, tab, inventory === null, Boolean(editing)]));
+    return api.products({ brand, search: appliedSearch, scope: 'dealer' }, productPage, signal, token);
+  }, [api, token, brand, appliedSearch, productPage, tab, inventory === null, Boolean(editing)]));
   const [busy, setBusy] = useState(''), [message, setMessage] = useState(''), [error, setError] = useState('');
   useEffect(() => {
     if (data && !businessDraftDirty.current) {

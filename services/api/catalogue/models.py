@@ -29,11 +29,29 @@ class BrandCategory(models.Model):
         constraints = [models.UniqueConstraint(fields=['brand', 'category'], name='catalogue_brand_category_unique')]
 
 
+class SubCategory(models.Model):
+    brand = models.ForeignKey(Brand, on_delete=models.PROTECT, related_name='sub_categories')
+    name = models.CharField(max_length=120)
+    normalized_name = models.CharField(max_length=240, editable=False)
+    display_order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['display_order', 'name', 'pk']
+        constraints = [models.UniqueConstraint(fields=['brand', 'normalized_name'], name='catalogue_curated_subcategory_name')]
+
+    def save(self, *args, **kwargs):
+        self.name = ' '.join(self.name.split())
+        self.normalized_name = self.name.casefold()
+        super().save(*args, **kwargs)
+
+
 class Product(models.Model):
     # A single FK to the association makes unsupported brand/category pairs impossible.
     brand_category = models.ForeignKey(BrandCategory, on_delete=models.PROTECT, related_name='products')
     name = models.CharField(max_length=200)
     code = models.CharField(max_length=100)
+    curated_sub_category = models.ForeignKey(SubCategory, null=True, blank=True, on_delete=models.SET_NULL, related_name='products')
     description = models.TextField(blank=True)
     specifications = models.JSONField(default=dict, blank=True)
     unit = models.CharField(max_length=40)

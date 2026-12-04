@@ -4,7 +4,7 @@ import {inr} from './india';
 import {useAdminPage} from './useAdminPage';
 
 type Item = {id: number; name: string; product_code: string; hsn_sac_code: string; price_per_unit: string;
-  brand_id: number; brand_category: number; category_name: string; image_url: string | null};
+  brand_id: number; brand_category: number; category_name: string; curated_sub_category_name?: string | null; image_url: string | null};
 type Option = {id: number; brand_id: number; brand__name: string; category__name: string};
 const path = '/catalogue/items/';
 const pageSize = 50;
@@ -157,7 +157,11 @@ export default function CreateProductItem({baseUrl, token}: {baseUrl: string; to
             : <span className="catalogue-item-placeholder" aria-label="No image">▧</span>}</td>
           <th scope="row"><span title={item.name}>{item.name}</span></th>
           <td title={item.product_code}>{item.product_code}</td><td>{item.hsn_sac_code || '—'}</td>
-          <td>{inr(item.price_per_unit)}</td><td><span title={item.category_name}>{item.category_name}</span></td>
+          <td>{inr(item.price_per_unit)}</td><td><span title={item.category_name}>{item.category_name}</span>
+            <span className="status-pill" data-status={item.curated_sub_category_name ? 'ACTIVE' : 'PENDING'}
+              title={item.curated_sub_category_name ?? 'Unassigned · Hidden from dealer app'}>
+              {item.curated_sub_category_name ?? 'Unassigned · Hidden from dealer app'}
+            </span></td>
           <td><div className="catalogue-items-actions">
             <button type="button" className="button button-quiet catalogue-item-edit" disabled={busy}
               onClick={() => openAction('edit', item)}>Edit</button>

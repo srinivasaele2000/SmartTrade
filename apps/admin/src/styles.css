@@ -340,3 +340,10 @@ footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--border
   align-items: center;
   gap: 8px;
 }
+
+.catalogue-curation { display: grid; gap: 20px; }
+.catalogue-curation > label { max-width: 42rem; }
+.catalogue-curation > section { border-top: 1px solid var(--border); padding-top: 16px; }
+.catalogue-curation .decision-buttons { align-items: center; }
+.curation-groups { list-style: none; padding: 0; }
+.curation-groups li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 0; border-bottom: 1px solid var(--border); }

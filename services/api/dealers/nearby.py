@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 
 from accounts.dealer_gate import WORKER_CONTACT_TARGET
 from catalogue.tagging import untagged_products
-from catalogue.views import Pages, eligible_products
+from catalogue.views import Pages, visible_catalogue
 from config.india import INDIAN_PIN_PATTERN
 from .models import DealerLocation, TradeWorkerContact
 from .views import eligible_listings
@@ -71,7 +71,7 @@ class NearbyBranchCatalogue(APIView):
 
     def get(self, request, branch_id):
         branch = get_object_or_404(discoverable_branches(), pk=branch_id)
-        listings = eligible_listings().filter(location=branch).exclude(stock_status='OUT_OF_STOCK')
+        listings = eligible_listings().filter(location=branch, product__in=visible_catalogue(request)).exclude(stock_status='OUT_OF_STOCK')
         paginator = Pages()
         return paginator.get_paginated_response([
             public_offer(offer) for offer in paginator.paginate_queryset(listings, request)
@@ -94,14 +94,14 @@ class NearbyDealers(APIView):
         if 'pincode' in values:
             branches = branches.filter(pin_code=values['pincode'])
 
-        listings = eligible_listings().exclude(stock_status='OUT_OF_STOCK').order_by('pk')
+        listings = eligible_listings().filter(product__in=visible_catalogue(request)).exclude(stock_status='OUT_OF_STOCK').order_by('pk')
         if item_id is not None:
-            get_object_or_404(eligible_products(), pk=item_id)
+            get_object_or_404(visible_catalogue(request), pk=item_id)
             listings = listings.filter(product_id=item_id)
         for key, field in (('brand_id', 'product__brand_category__brand_id'),
                            ('category_id', 'product__brand_category__category_id')):
             if key == 'category_id' and values.get(key) == 'uncategorized':
-                listings = listings.filter(product_id__in=eligible_products().filter(untagged_products()).values('pk'))
+                listings = listings.filter(product_id__in=visible_catalogue(request).filter(untagged_products()).values('pk'))
             elif key in values:
                 listings = listings.filter(**{field: values[key]})
 

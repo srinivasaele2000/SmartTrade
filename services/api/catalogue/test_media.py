@@ -292,6 +292,10 @@ class ProductMediaTests(TestCase):
     def test_catalogue_and_dealer_discovery_share_absolute_urls(self):
         self.assertEqual(self.upload('image', 'fixture.png', png(), 'image/png').status_code, 201)
         self.assertEqual(self.upload('catalogue-pdf', 'fixture.pdf', pdf('Catalogue'), 'application/pdf').status_code, 201)
+        from .models import SubCategory
+
+        group = SubCategory.objects.create(brand=self.brand, name='Fixtures')
+        Product.objects.filter(pk=self.product.pk).update(curated_sub_category=group)
         dealer = make_account('+919800000084', AccountType.BUSINESS)
         business = dealer.business_profile
         business.verification_state = 'VERIFIED'

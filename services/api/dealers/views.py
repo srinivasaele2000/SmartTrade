@@ -12,7 +12,7 @@ from accounts.models import AccountType, BusinessProfile
 from accounts.permissions import IsActiveAccount
 from catalogue.models import Brand
 from catalogue.search import product_terms
-from catalogue.views import Pages, eligible_products
+from catalogue.views import Pages, eligible_products, visible_catalogue
 from companies.models import CompanyProfile
 from companies.permissions import HasStaffPermission, IsCompanyAccount
 from .models import AuthorizedDealerGrant, DealerAudit, DealerLocation, DealerProductListing
@@ -272,7 +272,7 @@ class Discovery(APIView):
     permission_classes = [IsActiveAccount]
 
     def get(self, request):
-        qs = eligible_listings()
+        qs = eligible_listings().filter(product__in=visible_catalogue(request))
         if 'pin_code' in request.query_params:
             pin = ''.join(unicodedata.normalize('NFKC', request.query_params['pin_code']).split())
             if not INDIAN_PIN_PATTERN.fullmatch(pin):
@@ -310,7 +310,7 @@ class Discovery(APIView):
                 match = 'NO_LOCATION_MATCH'
         pages = Pages()
         rows = pages.paginate_queryset(qs.prefetch_related('product__official_media'), request)
-        counts = dict(eligible_listings().filter(location_id__in={row.location_id for row in rows})
+        counts = dict(eligible_listings().filter(product__in=visible_catalogue(request), location_id__in={row.location_id for row in rows})
                       .order_by().values('location_id').annotate(count=Count('product_id', distinct=True))
                       .values_list('location_id', 'count'))
         response = pages.get_paginated_response(DiscoverySerializer(
@@ -331,7 +331,7 @@ class DiscoveryDetail(generics.RetrieveAPIView):
     serializer_class = DiscoverySerializer
 
     def get_queryset(self):
-        return eligible_listings()
+        return eligible_listings().filter(product__in=visible_catalogue(self.request))
 
 
 class StaffBusinesses(generics.ListAPIView):

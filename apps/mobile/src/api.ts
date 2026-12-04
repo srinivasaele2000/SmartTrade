@@ -17,8 +17,8 @@ export type Listing = {
 };
 export type Page<T> = { count: number; next: string | null; previous: string | null; results: T[]; has_uncategorized?: boolean };
 export type Discovery = Page<Listing> & { match_level: string };
-export type CatalogueFilters = { search?: string; category?: string; brand?: string; availability?: 'stock' | 'authorized' | 'pdf' };
-export type BrandFilters = { search?: string; category?: string; scope?: 'priced' };
+export type CatalogueFilters = { scope?: 'dealer'; search?: string; category?: string; brand?: string; availability?: 'stock' | 'authorized' | 'pdf' };
+export type BrandFilters = { search?: string; category?: string; scope?: 'priced' | 'dealer' | 'dealer_priced' };
 export type DealerFilters = { variant?: string; pin_code?: string; locality?: string; district?: string; stock_status?: string; location?: string };
 
 export class ApiError extends Error {
@@ -134,8 +134,8 @@ export class ApiClient {
     if (filters.brand && !/^\d+$/.test(filters.brand.trim())) throw new ApiError('Brand ID must contain digits only.');
     return mapPage(await this.get(`/catalogue/products?${query(filters, page)}`, signal, token), mapProduct);
   }
-  async product(id: number, signal?: AbortSignal) { return mapProduct(await this.get(`/catalogue/products/${id}`, signal)); }
-  async categories(page: number, signal?: AbortSignal, scope?: 'public' | 'priced') {
+  async product(id: number, signal?: AbortSignal, token?: string) { return mapProduct(await this.get(`/catalogue/products/${id}`, signal, token)); }
+  async categories(page: number, signal?: AbortSignal, scope?: 'public' | 'priced' | 'dealer' | 'dealer_priced') {
     const value = await this.get(`/catalogue/categories?${query({scope}, page)}`, signal);
     const categories = mapPage(value, value => { const c = object(value); return { id: number(c.id), name: text(c.name), active: c.active === true }; });
     return {...categories, has_uncategorized: object(value).has_uncategorized === true};

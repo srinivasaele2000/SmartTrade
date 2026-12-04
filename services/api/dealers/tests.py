@@ -5,7 +5,7 @@ from rest_framework.test import APIClient
 from accounts.models import AccountType
 from companies.models import CompanyProfile
 from companies.tests import make_account, grant_staff_permissions
-from catalogue.models import Brand, BrandCategory, Category, Product, ProductVariant
+from catalogue.models import Brand, BrandCategory, Category, Product, ProductVariant, SubCategory
 from .models import AuthorizedDealerGrant, DealerAudit, DealerLocation, DealerProductListing, TradeWorkerContact
 
 
@@ -25,7 +25,8 @@ class DealerTests(TestCase):
         self.brand = Brand.objects.create(company=self.company, name='Supplier Brand')
         self.category = Category.objects.create(name='Hardware')
         self.link = BrandCategory.objects.create(brand=self.brand, category=self.category)
-        self.product = Product.objects.create(brand_category=self.link, name='Hammer', code='H1', unit='piece', state='PUBLISHED', catalogue_price='10', currency='INR')
+        self.curated_group = SubCategory.objects.create(brand=self.brand, name='Hand tools')
+        self.product = Product.objects.create(brand_category=self.link, curated_sub_category=self.curated_group, name='Hammer', code='H1', unit='piece', state='PUBLISHED', catalogue_price='10', currency='INR')
         self.variant = ProductVariant.objects.create(product=self.product, sku='RED', name='Red')
         self.location_payload = dict(branch_name='Central', address='Market street', pin_code=' 560 001 ', locality=' central   market ', district='Bengaluru', state='Karnataka', country='in', contact_phone='+919800000056', contact_email='private@example.test', visibility_state='VISIBLE')
         self.location = self.create_location()
@@ -51,7 +52,7 @@ class DealerTests(TestCase):
         return self.client.get('/api/v1/dealers/listings', filters)
 
     def test_catalogue_availability_requires_auth_and_filters_before_pagination(self):
-        other = Product.objects.create(brand_category=self.link, name='Heavy hammer', code='H2',
+        other = Product.objects.create(brand_category=self.link, curated_sub_category=self.curated_group, name='Heavy hammer', code='H2',
                                        unit='piece', state='PUBLISHED')
         self.create_listing(product=other.pk)
         self.create_listing(stock_status='OUT_OF_STOCK', quantity='0')

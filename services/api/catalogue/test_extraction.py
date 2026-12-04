@@ -585,6 +585,66 @@ class CatalogueExtractionTests(TestCase):
         self.client.force_authenticate(staff)
         self.base = f'/api/v1/admin/catalogues/{self.document.key}/'
 
+    def test_staff_curation_controls_dealer_visibility_and_keeps_products(self):
+        dealer = APIClient()
+        worker_owner = make_account('+919800000084', 'BUSINESS')
+        dealer.force_authenticate(worker_owner)
+        items = '/api/v1/catalogue/items/'
+        brands = '/api/v1/catalogue/brands'
+        categories = '/api/v1/catalogue/categories'
+        root = '/api/v1/staff/catalogue/curation/brands/'
+        path = f'{root}{self.association.brand_id}/'
+        add = {'name': 'Switch', 'product_code': 'CURATE-1', 'hsn_sac_code': '8536',
+               'price_per_unit': '20', 'brand_category': self.association.pk}
+        created = self.client.post(items, add, format='multipart')
+        self.assertEqual(created.status_code, 201, created.data)
+        product = Product.objects.get(pk=created.data['id'])
+        self.assertIsNone(product.curated_sub_category)
+        self.assertEqual(self.client.get(items).data['count'], 1)
+        self.assertEqual(dealer.get(items, {'search': 'CURATE-1'}).data['count'], 0)
+        self.assertEqual(dealer.get(brands).data['count'], 0)
+        self.assertEqual(dealer.get(categories).data['count'], 0)
+        self.assertEqual(dealer.get(f'/api/v1/catalogue/products/{product.pk}').status_code, 404)
+        self.assertEqual(dealer.get(root).status_code, 403)
+        group_path = path + 'sub-categories/'
+        result = self.client.post(group_path, {'name': 'Modular  Switches', 'display_order': 3}, format='json')
+        self.assertEqual(result.status_code, 201, result.data)
+        group = result.data['id']
+        duplicate = self.client.post(group_path, {'name': 'modular switches'}, format='json')
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertEqual(self.client.get(root).data[0]['unassigned'], 1)
+        self.assertEqual(self.client.get(path + 'items/', {'sub_category': 'unassigned'}).data['count'], 1)
+        move = {'product_ids': [product.pk], 'sub_category_id': group}
+        self.assertEqual(self.client.post(path + 'items/', move, format='json').status_code, 200)
+        self.assertEqual(self.client.get(root).data[0]['organized'], 1)
+        self.assertEqual(dealer.get(brands).data['count'], 1)
+        self.assertEqual(dealer.get(categories).data['count'], 1)
+        self.assertEqual(dealer.get(items, {'facets': 'sub_categories', 'brand': self.association.brand_id}).data,
+                         {'count': 1, 'sub_categories': [{'id': str(group), 'name': 'Modular Switches', 'count': 1}]})
+        result = dealer.get(items, {'sub_category': group, 'search': 'modular switches'})
+        self.assertEqual(result.data['results'][0]['id'], product.pk)
+        self.assertEqual(result.data['results'][0]['sub_category'], 'Modular Switches')
+        self.assertEqual(self.client.post(path + 'items/', {**move, 'sub_category_id': None}, format='json').status_code, 200)
+        self.assertEqual(dealer.get(items).data['count'], 0)
+        self.assertEqual(self.client.post(path + 'items/', move, format='json').status_code, 200)
+        self.assertEqual(self.client.delete(f'{group_path}{group}/').status_code, 204)
+        self.assertEqual(dealer.get(items).data['count'], 0)
+        product.refresh_from_db()
+        self.assertIsNone(product.curated_sub_category)
+
+    def test_pdf_publication_starts_unassigned_even_with_extracted_series(self):
+        row = self.document.draft_items.create(page=1, name='Ziva switch', product_code='ZIVA-1', sub_category='ZIVA')
+        result = self.client.post(self.base + 'drafts/commit/', {'rows': [{
+            'id': row.pk, 'approved': True, 'name': row.name, 'product_code': row.product_code,
+            'brand_category': self.association.pk, 'price_per_unit': '20',
+        }]}, format='json')
+        self.assertEqual(result.status_code, 201, result.data)
+        self.assertIsNone(Product.objects.get(code='ZIVA-1').curated_sub_category_id)
+        public = APIClient()
+        self.assertEqual(public.get('/api/v1/catalogue/items/', {
+            'scope': 'dealer_priced', 'facets': 'sub_categories',
+        }).data, {'count': 0, 'sub_categories': []})
+
     def test_spatial_matching_and_two_distinct_thumbnail_rows(self):
         row = (0, 100, 300, 150)
         inside = {'bbox': (0, 110, 50, 130)}

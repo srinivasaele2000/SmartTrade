@@ -78,12 +78,13 @@ export function CatalogueScreen({open, active = true, nearby, openSupport}: {ope
   const [page, setPage] = useState(1), [categoryPage, setCategoryPage] = useState(1), [brandPage, setBrandPage] = useState(1);
   const checksDealerAvailability = quickFilter === 'stock' || quickFilter === 'authorized';
   const availabilityFilter = quickFilter === 'all' || (checksDealerAvailability && !token) ? undefined : quickFilter;
-  const availabilityToken = checksDealerAvailability ? token ?? undefined : undefined;
+  const dealer = account?.account_type === 'BUSINESS';
+  const availabilityToken = checksDealerAvailability || dealer ? token ?? undefined : undefined;
   const products = useResource(useCallback(signal =>
-    api.products({...filters, availability: availabilityFilter}, page, signal, availabilityToken),
-  [filters, page, availabilityFilter, availabilityToken]));
-  const categories = useResource(useCallback(signal => api.categories(categoryPage, signal, 'public'), [categoryPage]));
-  const brands = useResource(useCallback(signal => api.brands({}, brandPage, signal), [brandPage]));
+    api.products({...filters, scope: dealer ? 'dealer' : undefined, availability: availabilityFilter}, page, signal, availabilityToken),
+  [filters, page, availabilityFilter, availabilityToken, dealer]));
+  const categories = useResource(useCallback(signal => api.categories(categoryPage, signal, dealer ? 'dealer' : 'public'), [categoryPage, dealer]));
+  const brands = useResource(useCallback(signal => api.brands(dealer ? {scope: 'dealer'} : {}, brandPage, signal), [brandPage, dealer]));
   const bannerFeed = useResource(useCallback(async signal => {
     if (!dealerToken) return {banners: [] as DealerBanner[]};
     return api.get('/banners/dealer/', signal, dealerToken) as Promise<{banners: DealerBanner[]}>;
@@ -217,7 +218,9 @@ export function CatalogueScreen({open, active = true, nearby, openSupport}: {ope
 }
 
 export function ProductScreen({ id, findDealers, nearby }: { id: number; findDealers: (product: Product, variant: number | null) => void; nearby?: () => void }) {
-  const product = useResource(useCallback(signal => api.product(id, signal), [id]));
+  const {account, token} = useSession();
+  const dealerToken = account?.account_type === 'BUSINESS' ? token ?? undefined : undefined;
+  const product = useResource(useCallback(signal => api.product(id, signal, dealerToken), [id, dealerToken]));
   const [variant, setVariant] = useState<number | null>(null);
   return <View style={s.safe}><ScrollView contentContainerStyle={s.content}><Feedback {...product} />{product.state.status === 'ready' && (() => {
     const p = product.state.data;

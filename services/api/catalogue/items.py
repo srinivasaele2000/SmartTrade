@@ -18,7 +18,7 @@ from .media import attachment, media_url, storage, validate_file
 from .search import search_products
 from .tagging import category_filter, is_legacy_category
 from .models import BrandCategory, DraftCatalogueItem, Product, ProductMedia
-from .views import Pages, audit, eligible_products, products
+from .views import Pages, audit, dealer_catalogue, eligible_products, products, visible_catalogue
 
 
 def item_hsn(product):
@@ -54,8 +54,11 @@ class ItemOutput(serializers.ModelSerializer):
     category_name = serializers.CharField(source='brand_category.category.name')
     image_url = serializers.SerializerMethodField()
     sub_category = serializers.SerializerMethodField()
+    curated_sub_category_name = serializers.CharField(source='curated_sub_category.name', read_only=True, default=None)
 
     def get_sub_category(self, product):
+        if self.context.get('curated'):
+            return product.curated_sub_category.name
         return getattr(product, 'sub_category_label', product.specifications.get('Sub-category', ''))
 
 
@@ -70,7 +73,7 @@ class ItemOutput(serializers.ModelSerializer):
     class Meta:
         model = Product
         fields = ['id', 'name', 'product_code', 'price_per_unit', 'hsn_sac_code', 'brand_id',
-                  'brand_category', 'brand_name', 'category_name', 'sub_category', 'image_url']
+                  'brand_category', 'brand_name', 'category_name', 'sub_category', 'curated_sub_category_name', 'image_url']
 
 
 def eligible_associations():
@@ -136,7 +139,9 @@ class CatalogueItems(APIView):
         return [AllowAny()] if self.request.method in ('GET', 'HEAD', 'OPTIONS') else [HasStaffPermission()]
 
     def get(self, request):
-        query = products().filter(pk__in=eligible_products().values('pk'), catalogue_price__isnull=False)
+        curated = dealer_catalogue(request)
+        query = products().filter(pk__in=visible_catalogue(request).values('pk'), catalogue_price__isnull=False)
+        query = query.select_related('curated_sub_category').prefetch_related(None).prefetch_related('official_media')
         for parameter, field in [('category', 'brand_category__category_id'), ('brand', 'brand_category__brand_id')]:
             value = request.query_params.get(parameter, '').strip()
             if parameter == 'category' and value.lower() == 'uncategorized':
@@ -145,15 +150,31 @@ class CatalogueItems(APIView):
                 if not value.isdecimal():
                     raise serializers.ValidationError({parameter: 'Expected a numeric ID.'})
                 query = query.filter(**{field: value})
-        query = with_sub_category(query)
+        if not curated:
+            query = with_sub_category(query)
         sub_category = request.query_params.get('sub_category', '').strip().lower()
         if sub_category:
-            query = query.filter(sub_category_key=sub_category)
+            if curated:
+                if not sub_category.isdecimal():
+                    raise serializers.ValidationError({'sub_category': 'Choose a valid sub-category.'})
+                query = query.filter(curated_sub_category_id=sub_category)
+            else:
+                query = query.filter(sub_category_key=sub_category)
         newest = request.query_params.get('ordering') == 'newest'
         query = search_products(query, request.query_params.get('search', ''), ranked=not newest)
         if newest:
             query = query.order_by('-created_at', '-pk')
         if request.query_params.get('facets') == 'sub_categories':
+            if curated:
+                groups = list(query.order_by().values(
+                    'curated_sub_category_id', 'curated_sub_category__name', 'curated_sub_category__display_order',
+                ).annotate(count=Count('pk')).order_by(
+                    'curated_sub_category__display_order', 'curated_sub_category__name', 'curated_sub_category_id',
+                ))
+                return Response({'count': sum(group['count'] for group in groups), 'sub_categories': [
+                    {'id': str(group['curated_sub_category_id']), 'name': group['curated_sub_category__name'],
+                     'count': group['count']} for group in groups
+                ]})
             groups = list(query.order_by().values('sub_category_key').annotate(
                 count=Count('pk'),
             ).order_by('sub_category_key'))
@@ -168,7 +189,7 @@ class CatalogueItems(APIView):
         if newest:
             paginator.page_size = 50
         items = paginator.paginate_queryset(query, request)
-        return paginator.get_paginated_response(ItemOutput(items, many=True, context={'request': request}).data)
+        return paginator.get_paginated_response(ItemOutput(items, many=True, context={'request': request, 'curated': curated}).data)
 
     def post(self, request):
         serializer = ItemInput(data=request.data)

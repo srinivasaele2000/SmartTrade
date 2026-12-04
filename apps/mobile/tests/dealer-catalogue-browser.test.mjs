@@ -16,7 +16,7 @@ function fixture(platform = 'android', groups = []) {
   let text = '';
   let hardwareBack;
   const products = [
-    {id: 1, name: 'Anchor switch', brand: '7', category: '2', series: 'roma'},
+    {id: 1, name: 'Anchor switch', brand: '7', category: '2', series: '19'},
     {id: 2, name: 'Other cable', brand: '8', category: '3'},
   ];
   const brands = [
@@ -171,21 +171,21 @@ test('browser Back returns from the product view without leaving the dealer home
     removeEventListener() {},
   };
   try {
-    const app = fixture('web', [{id: 'roma', count: 1}, {id: 'penta', count: 1}]);
+    const app = fixture('web', [{id: '19', name: 'Modular Switches', count: 1}, {id: '20', name: 'Plates & Frames', count: 1}]);
     await app.refresh();
     app.get('Browse ANCHOR').props.onPress();
     await app.refresh();
     const cleanup = app.effects[0]();
     assert.match(history.state.dealerCatalogue, /^smarttrade-catalogue-/);
   assert.deepEqual(app.columnCounts('Sub-Categories'), [8]);
-    app.get('Browse ROMA').props.onPress();
+    app.get('Browse Modular Switches').props.onPress();
     await app.refresh();
     app.effects[1]();
     assert.equal(history.state.catalogueDepth, 2);
     history.back();
     listener();
     await app.refresh();
-    assert.ok(app.get('Browse ROMA'));
+    assert.ok(app.get('Browse Modular Switches'));
     assert.equal(history.state.catalogueDepth, 1);
     history.back();
     listener();
@@ -214,7 +214,7 @@ test('brand search composes with the category and Browse All Items is an explici
   app.get('Search catalogue items').props.onChangeText('switch');
   await app.refresh();
   const params = new URL(app.requests.at(-1), 'http://example.test').searchParams;
-  assert.deepEqual(Object.fromEntries(params), {search: 'switch', brand: '7', category: '2'});
+  assert.deepEqual(Object.fromEntries(params), {scope: 'dealer_priced', search: 'switch', brand: '7', category: '2'});
   assert.deepEqual(app.products(), ['Anchor switch']);
   app.get('Back to Brands & Categories').props.onPress();
   await app.refresh();
@@ -224,30 +224,33 @@ test('brand search composes with the category and Browse All Items is an explici
 
 
 test('brand opens multiple sub-categories before fetching items and Back steps through each level', async () => {
-  const app = fixture('android', [{id: 'roma', count: 1}, {id: 'penta', count: 1}]);
+  const app = fixture('android', [{id: '19', name: 'Modular Switches', count: 1}, {id: '20', name: 'Plates & Frames', count: 1}]);
   await app.refresh();
   app.get('Browse ANCHOR').props.onPress();
   await app.refresh();
   assert.ok(app.get('View All ANCHOR Items (2)'));
   assert.deepEqual(app.requests, []);
-  app.get('Browse ROMA').props.onPress();
+  app.get('Browse Modular Switches').props.onPress();
   await app.refresh();
-  assert.match(app.requests.at(-1), /brand=7.*sub_category=roma/);
+  assert.match(app.requests.at(-1), /brand=7.*sub_category=19/);
   assert.deepEqual(app.products(), ['Anchor switch']);
   app.effects[0]();
   assert.equal(app.back(), true);
   await app.refresh();
-  assert.ok(app.get('Browse ROMA'));
+  assert.ok(app.get('Browse Modular Switches'));
   app.get('Back to Brands & Categories').props.onPress();
   await app.refresh();
   assert.ok(app.get('Browse ANCHOR'));
 });
 
-test('a single sub-category opens the complete parent product grid directly', async () => {
-  const app = fixture('android', [{id: 'roma', count: 1}]);
+test('a single curated sub-category is displayed with its product count', async () => {
+  const app = fixture('android', [{id: '19', name: 'Modular Switches', count: 1}]);
   await app.refresh();
   app.get('Browse Switchgear').props.onPress();
   await app.refresh();
+  assert.ok(app.get('Browse Modular Switches'));
+  assert.deepEqual(app.products(), []);
+  app.get('Browse Modular Switches').props.onPress();
+  await app.refresh();
   assert.deepEqual(app.products(), ['Anchor switch']);
-  assert.equal(app.get('Browse ROMA'), undefined);
 });

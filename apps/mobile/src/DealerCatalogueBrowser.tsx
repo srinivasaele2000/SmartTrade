@@ -12,7 +12,7 @@ import {useResource} from './useResource';
 import {trade, tradeType} from './trade-theme';
 
 type Choice = {id: string; name: string; categories?: Brand['categories']};
-type Facets = {count: number; sub_categories: {id: string; count: number}[]};
+type Facets = {count: number; sub_categories: {id: string; name: string; count: number}[]};
 const emptyFacets: Facets = {count: 0, sub_categories: []};
 const emptyPage = {count: 0, results: [], next: null, previous: null};
 
@@ -29,7 +29,7 @@ function ChoiceCard({api, token, kind, choice, onPress}: {
   onPress: () => void;
 }) {
   const count = useResource(useCallback(async signal => {
-    const params = new URLSearchParams({[kind]: choice.id, page_size: '1'});
+    const params = new URLSearchParams({[kind]: choice.id, page_size: '1', scope: 'dealer_priced'});
     const page = await api.get('/catalogue/items/?' + params, signal, token) as {count: number};
     return page.count;
   }, [api, token, kind, choice.id]));
@@ -58,11 +58,11 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
   const [showProducts, setShowProducts] = useState(false);
   const facets = useResource(useCallback(async signal => {
     if (!root) return emptyFacets;
-    const params = new URLSearchParams({[root.kind]: root.choice.id, facets: 'sub_categories'});
+    const params = new URLSearchParams({[root.kind]: root.choice.id, facets: 'sub_categories', scope: 'dealer_priced'});
     return await api.get('/catalogue/items/?' + params, signal, token) as Facets;
   }, [api, token, root]));
   const groups = facets.state.status === 'ready' ? facets.state.data.sub_categories ?? [] : [];
-  const hasHierarchy = groups.length > 1;
+  const hasHierarchy = groups.length > 0;
   const showSubCategories = Boolean(root && hasHierarchy && !showProducts);
   const waitingForFacets = Boolean(root && facets.state.status !== 'ready');
   const inResults = Boolean(browseAll || brand || category || search.text.trim());
@@ -112,7 +112,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
     else stepBack();
   };
   const params = new URLSearchParams({
-    search: search.query, brand: brand?.id ?? '', category: category?.id ?? '',
+    scope: 'dealer_priced', search: search.query, brand: brand?.id ?? '', category: category?.id ?? '',
   });
   if (series) params.set('sub_category', series);
   const itemQuery = params.toString();
@@ -122,15 +122,15 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
     : Promise.resolve(emptyPage), [api, token, itemQuery, showGrid, search.pending]);
   const products = useHistoryPage(loadItems, itemQuery);
   const loadBrands = useCallback((page: number, signal: AbortSignal) =>
-    api.brands({scope: 'priced', category: category?.id}, page, signal), [api, category?.id]);
+    api.brands({scope: 'dealer_priced', category: category?.id}, page, signal), [api, category?.id]);
   const loadCategories = useCallback((page: number, signal: AbortSignal) =>
-    api.categories(page, signal, 'priced'), [api]);
+    api.categories(page, signal, 'dealer_priced'), [api]);
   const brands = useHistoryPage(loadBrands, category?.id);
   const categories = useHistoryPage(loadCategories);
   const brandChoices = brands.state.status === 'ready' ? brands.state.data.results : [];
   const categoryChoices = brand?.categories ?? (categories.state.status === 'ready'
     ? categories.state.data.results.filter(value => value.active) : []);
-  const heading = [brand?.name, category?.name, series && series.replaceAll('_', ' ').toUpperCase()].filter(Boolean).join(' · ') || (search.text.trim() ? 'Search results' : 'All catalog items');
+  const heading = [brand?.name, category?.name, groups.find(group => group.id === series)?.name].filter(Boolean).join(' · ') || (search.text.trim() ? 'Search results' : 'All catalog items');
 
   return <View style={styles.container}>
     {inResults && <View style={styles.heading}>
@@ -179,7 +179,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
       <Button variant="secondary" title={`View All ${root?.choice.name} Items (${facets.state.data.count})`}
         onPress={() => setShowProducts(true)} />
       <CatalogueGrid label="Sub-Categories" items={groups} render={group => {
-        const label = group.id.replaceAll('_', ' ').toUpperCase();
+        const label = group.name;
         const Icon = categoryIcon(label);
         return <Pressable key={group.id} accessibilityRole="button" accessibilityLabel={`Browse ${label}`}
           style={({pressed}) => [styles.card, pressed && styles.pressed]}

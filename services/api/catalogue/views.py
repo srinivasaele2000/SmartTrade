@@ -1,5 +1,5 @@
 from django.db import IntegrityError, transaction
-from django.db.models import Exists, OuterRef, Prefetch, Q
+from django.db.models import Exists, F, OuterRef, Prefetch, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import generics, serializers
 from rest_framework.exceptions import PermissionDenied
@@ -7,6 +7,7 @@ from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from accounts.models import AccountType
 from companies.models import CompanyProfile
 from companies.permissions import HasStaffPermission, IsCompanyAccount
 from .identity import lock_catalogue_brands, require_available_code
@@ -24,6 +25,18 @@ class Pages(PageNumberPagination):
 
 def eligible_products():
     return Product.objects.filter(state='PUBLISHED', moderation_state='VISIBLE', brand_category__category__active=True, brand_category__brand__company__verification_state='VERIFIED', brand_category__brand__company__activity_state='ACTIVE', brand_category__brand__company__owner_account__access_state='ACTIVE')
+
+
+def dealer_catalogue(request):
+    return (getattr(request.user, 'account_type', None) == AccountType.BUSINESS
+            or request.query_params.get('scope') in ('dealer', 'dealer_priced'))
+
+
+def visible_catalogue(request):
+    query = eligible_products()
+    if dealer_catalogue(request):
+        query = query.filter(curated_sub_category__brand_id=F('brand_category__brand_id'))
+    return query
 
 
 def products():
@@ -64,7 +77,7 @@ class PublicProducts(generics.ListAPIView):
         return super().get_serializer_context() | {'public': True}
 
     def get_queryset(self):
-        qs = products().filter(pk__in=eligible_products().values('pk'))
+        qs = products().filter(pk__in=visible_catalogue(self.request).values('pk'))
         for param, field in [('brand', 'brand_category__brand_id'), ('category', 'brand_category__category_id'), ('company', 'brand_category__brand__company_id')]:
             value = self.request.query_params.get(param, '').strip()
             if param == 'category' and value.lower() == 'uncategorized':
@@ -103,8 +116,8 @@ class PublicBrands(generics.ListAPIView):
     pagination_class = Pages
 
     def get_queryset(self):
-        eligible = eligible_products()
-        if self.request.query_params.get('scope') == 'priced':
+        eligible = visible_catalogue(self.request)
+        if self.request.query_params.get('scope') in ('priced', 'dealer_priced'):
             eligible = eligible.filter(catalogue_price__isnull=False)
         public_links = BrandCategory.objects.filter(
             products__in=eligible, category__active=True
@@ -137,7 +150,7 @@ class PublicProduct(generics.RetrieveAPIView):
         return super().get_serializer_context() | {'public': True}
 
     def get_queryset(self):
-        return products().filter(pk__in=eligible_products().values('pk'))
+        return products().filter(pk__in=visible_catalogue(self.request).values('pk'))
 
 
 class Categories(generics.ListAPIView):
@@ -150,10 +163,10 @@ class Categories(generics.ListAPIView):
         scope = self.request.query_params.get('scope')
         if scope == 'canonical':
             return super().get_queryset().exclude(name__iregex=LEGACY_CATEGORY_PATTERN)
-        if scope not in ('public', 'priced'):
+        if not dealer_catalogue(self.request) and scope not in ('public', 'priced'):
             return super().get_queryset()
-        eligible = eligible_products()
-        if scope == 'priced':
+        eligible = visible_catalogue(self.request)
+        if scope in ('priced', 'dealer_priced'):
             eligible = eligible.filter(catalogue_price__isnull=False)
         self.has_uncategorized = eligible.filter(untagged_products()).exists()
         return super().get_queryset().filter(

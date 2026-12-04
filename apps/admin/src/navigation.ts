@@ -3,6 +3,7 @@ export const pages = [
   { id: 'verification', label: 'Account verification', title: 'Account verification', description: 'Review company applications and check their documents.' },
   { id: 'review-requests', label: 'Approval requests', title: 'Approval requests', description: 'Review requests from companies that were rejected or suspended.' },
   { id: 'catalogue', label: 'Catalogue items', title: 'Catalogue items', description: 'Add, edit, and manage products shown in the mobile catalogue.' },
+  { id: 'sub-categories', label: 'Sub-categories', title: 'Sub-categories', description: 'Organize products by brand and choose what dealers can browse.' },
   { id: 'catalogues', label: 'Catalogue vault', title: 'Catalogue vault', description: 'Upload, organise, and review brand catalogue files.' },
   { id: 'dealers', label: 'Dealer network', title: 'Dealer network', description: 'Review dealer businesses, branches, and stock listings.' },
   { id: 'dealer-directory', label: 'Dealer directory', title: 'Dealer directory', description: 'Find registered dealers and view the worker contacts they’ve shared with permission.' },
