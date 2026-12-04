@@ -3,9 +3,9 @@ import {requestApi} from './api';
 import {useAdminPage} from './useAdminPage';
 
 const root = '/staff/catalogue/curation/brands/';
-type Brand = {id: number; name: string; company__legal_name: string; unassigned: number; organized: number};
+type Brand = {id: number; name: string; company__legal_name: string; unassigned: number; organized: number; live: number};
 type Group = {id: number; name: string; display_order: number; item_count: number};
-type Item = {id: number; name: string; code: string; curated_sub_category_id: number | null; dealer_visible: boolean};
+type Item = {id: number; name: string; code: string; curated_sub_category_id: number | null; dealer_visible: boolean; pdf_heading: string; image_url: string | null};
 type Connection = {baseUrl: string; token: string};
 
 export default function CatalogueSubCategories({baseUrl, token, allowed}: Connection & {allowed: boolean}) {
@@ -31,12 +31,17 @@ export default function CatalogueSubCategories({baseUrl, token, allowed}: Connec
     {error && <p role="alert">{error} <button className="btn-secondary" onClick={reload}>Try again</button></p>}
     {!brands && !error && <p role="status">Loading brands…</p>}
     {brands?.length === 0 && <p>Add a catalogue brand to get started.</p>}
-    {!!brands?.length && <label>Brand <select value={choice} disabled={saving} onChange={event => setChoice(event.target.value)}>
+    {!!brands?.length && <div className="curation-brand-bar"><label>Brand <select value={choice} disabled={saving} onChange={event => setChoice(event.target.value)}>
       <option value="">Choose a brand</option>
       {brands.map(brand => <option key={brand.id} value={brand.id}>
         {brand.name} · {brand.company__legal_name} · {brand.unassigned} unassigned · {brand.organized} organized
       </option>)}
-    </select></label>}
+    </select></label>{brand && <div className="curation-summary"><span className="status-pill" data-status="PENDING">{brand.unassigned.toLocaleString()} unassigned (hidden)</span>
+      <span className="status-pill" data-status="ACTIVE">{brand.organized.toLocaleString()} organized · {brand.live.toLocaleString()} live in app</span>
+      <label className="curation-progress">
+        {brand.organized.toLocaleString()} / {(brand.organized + brand.unassigned).toLocaleString()} organized
+        <progress value={brand.organized} max={brand.organized + brand.unassigned || 1} />
+      </label></div>}</div>}
     {brand && <BrandCuration key={brand.id} brand={brand} baseUrl={baseUrl} token={token}
       refreshCounts={reload} busy={saving} setBusy={setSaving} />}
   </section>;
@@ -47,143 +52,225 @@ function BrandCuration({brand, baseUrl, token, refreshCounts, busy, setBusy}: Co
 }) {
   const path = root + brand.id + '/';
   const groupsPath = path + 'sub-categories/';
+  const itemsPath = path + 'items/';
   const [groups, setGroups] = useState<Group[]>();
-  const [groupError, setGroupError] = useState('');
+  const [headings, setHeadings] = useState<{heading: string; count: number}[]>([]);
+  const [loadError, setLoadError] = useState('');
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState<number | null>(null);
+  const [rename, setRename] = useState('');
   const [name, setName] = useState('');
-  const [order, setOrder] = useState('0');
   const [filter, setFilter] = useState('unassigned');
+  const [heading, setHeading] = useState('');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<number[]>([]);
   const [destination, setDestination] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const params = new URLSearchParams({sub_category: filter, search: search.trim(), page_size: '50'});
-  const page = useAdminPage<Item>(baseUrl, token, path + 'items/', params.toString());
+  if (heading) params.set('pdf_heading', heading);
+  const page = useAdminPage<Item>(baseUrl, token, itemsPath, params.toString());
   useEffect(() => {
     const controller = new AbortController();
-    setGroupError('');
-    void requestApi<Group[]>(baseUrl, groupsPath, token, {signal: controller.signal})
+    const options = {signal: controller.signal};
+    setLoadError('');
+    void requestApi<Group[]>(baseUrl, groupsPath, token, options)
       .then(rows => {if (!controller.signal.aborted) setGroups(rows);})
-      .catch(error => {if (!controller.signal.aborted) setGroupError(error.message);});
+      .catch(error => {if (!controller.signal.aborted) setLoadError(error.message);});
+    void requestApi<typeof headings>(baseUrl, itemsPath + '?facets=pdf_headings', token, options)
+      .then(rows => {if (!controller.signal.aborted) setHeadings(rows);})
+      .catch(error => {if (!controller.signal.aborted) setLoadError(error.message);});
     return () => controller.abort();
-  }, [baseUrl, groupsPath, token, revision]);
+  }, [baseUrl, groupsPath, itemsPath, token, revision]);
 
-  function goTo(number: number) {
+  function resetSelection() {
     setSelected([]);
-    page.setNumber(number);
+    page.setNumber(1);
   }
-  function editGroup(group?: Group) {
-    setEditing(group?.id ?? null);
-    setName(group?.name ?? '');
-    setOrder(String(group?.display_order ?? 0));
+  function filterBy(value: string, pdfHeading = '') {
+    setFilter(value);
+    setHeading(pdfHeading);
+    resetSelection();
   }
-  async function change(url: string, method: string, message: string, body?: object, after?: () => void) {
+  function refresh() {
+    setRevision(value => value + 1);
+    page.reload();
+    refreshCounts();
+  }
+  async function run(action: () => Promise<void>) {
     if (busy) return;
     setBusy(true);
-    setNotice('');
     setError('');
-    try {
+    setNotice('');
+    try {await action();}
+    catch (error) {setError(error instanceof Error ? error.message : 'Could not save your changes. Try again.');}
+    finally {setBusy(false);}
+  }
+  function changeGroup(url: string, method: string, message: string, body?: object, after?: () => void) {
+    return run(async () => {
       await requestApi(baseUrl, url, token, {method, ...(body && {body: JSON.stringify(body)})});
       after?.();
       setNotice(message);
-      setRevision(value => value + 1);
-      goTo(1);
-      page.reload();
-      refreshCounts();
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not save your changes. Try again.');
-    } finally {setBusy(false);}
+      refresh();
+    });
   }
-  function saveGroup(event: FormEvent<HTMLFormElement>) {
+  function addGroup(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void change(editing === null ? groupsPath : groupsPath + editing + '/', editing === null ? 'POST' : 'PATCH',
-      'Sub-category saved.', {name: name.trim(), display_order: Number(order)}, () => editGroup());
+    if (name.trim()) void changeGroup(groupsPath, 'POST', 'Sub-category added.', {name: name.trim()}, () => setName(''));
   }
   function removeGroup(group: Group) {
     if (!window.confirm(`Delete “${group.name}”? Its items will become unassigned and hidden from the dealer app.`)) return;
-    void change(groupsPath + group.id + '/', 'DELETE', 'Sub-category deleted. Its items are now unassigned.', undefined, () => {
-      if (filter === String(group.id)) setFilter('unassigned');
+    void changeGroup(groupsPath + group.id + '/', 'DELETE', 'Sub-category deleted. Its items are now unassigned.', undefined, () => {
+      if (filter === String(group.id)) filterBy('unassigned');
       if (destination === String(group.id)) setDestination('');
-      if (editing === group.id) editGroup();
     });
   }
-  function moveItems(target: number | null) {
-    void change(path + 'items/', 'POST', target === null ? 'Selected items are now unassigned.' : 'Selected items moved.', {
-      product_ids: selected, sub_category_id: target,
+  function selectAll() {
+    const filters = new URLSearchParams(params);
+    filters.set('select_all', '1');
+    return run(async () => {
+      const result = await requestApi<{product_ids: number[]}>(baseUrl, itemsPath + '?' + filters, token);
+      setSelected(result.product_ids);
+    });
+  }
+  function moveItems(ids: number[], target: number | null) {
+    return run(async () => {
+      let completed = 0;
+      try {
+        for (let offset = 0; offset < ids.length; offset += 1000) {
+          const batch = ids.slice(offset, offset + 1000);
+          await requestApi(baseUrl, itemsPath, token, {
+            method: 'POST', body: JSON.stringify({product_ids: batch, sub_category_id: target}),
+          });
+          completed += batch.length;
+          setSelected(current => current.filter(id => !batch.includes(id)));
+        }
+        setNotice(`${completed.toLocaleString()} ${completed === 1 ? 'item' : 'items'} ${target === null ? 'unassigned' : 'moved'}.`);
+      } catch (error) {
+        if (completed) setNotice(`${completed.toLocaleString()} items updated. Try again for the remaining selection.`);
+        throw error;
+      } finally {
+        if (completed) {
+          page.setNumber(1);
+          refresh();
+        }
+      }
     });
   }
 
   const rows = page.data?.results ?? [];
-  const allSelected = rows.length > 0 && rows.every(item => selected.includes(item.id));
-  return <>
-    <section>
-      <h3>Manage sub-categories</h3>
-      <p>{brand.unassigned} unassigned · {brand.organized} organized</p>
-      {groupError && <p role="alert">{groupError} <button className="btn-secondary" onClick={() => setRevision(value => value + 1)}>Try again</button></p>}
-      {!groups && !groupError && <p role="status">Loading sub-categories…</p>}
-      {groups?.length === 0 && <p>Create a sub-category to make products available to dealers.</p>}
-      <form className="form-grid" onSubmit={saveGroup} aria-label={editing === null ? 'Create sub-category' : 'Edit sub-category'}>
-        <label>Sub-category name <input required maxLength={120} value={name} onChange={event => setName(event.target.value)} /></label>
-        <label>Display order <input type="number" min="0" max="2147483647" required value={order} onChange={event => setOrder(event.target.value)} /></label>
-        <p>Lower numbers appear first.</p>
-        <div className="decision-buttons">
-          <button className="btn-primary" disabled={busy || !name.trim()}>{editing === null ? 'Create sub-category' : 'Save sub-category'}</button>
-          {editing !== null && <button type="button" className="btn-ghost" disabled={busy} onClick={() => editGroup()}>Cancel editing</button>}
-        </div>
+  const selectedIds = new Set(selected);
+  const allOnPage = rows.length > 0 && rows.every(item => selectedIds.has(item.id));
+  const destinationOptions = groups?.map(group => <option key={group.id} value={group.id}>{group.name}</option>);
+  const matchingCount = page.data?.count ?? 0;
+  const selectMatching = <button type="button" className="btn-secondary" disabled={busy || !matchingCount}
+    onClick={selectAll}>Select all {matchingCount.toLocaleString()} matching items</button>;
+
+  return <div className="curation-workspace">
+    <aside className="curation-sidebar" aria-label="Sub-categories">
+      <h3>Sub-categories</h3>
+      <form className="curation-inline" aria-label="Create sub-category" onSubmit={addGroup}>
+        <input aria-label="Add sub-category" placeholder="Add sub-category" maxLength={120} required value={name}
+          onChange={event => setName(event.target.value)} />
+        <button className="btn-primary" disabled={busy || !groups || !name.trim()}>+ Add</button>
       </form>
-      {!!groups?.length && <ul className="curation-groups">{groups.map(group => <li key={group.id}>
-        <span>{group.name} · {group.item_count} items · Order {group.display_order}</span>
-        <div className="decision-buttons">
-          <button className="btn-secondary" disabled={busy} aria-label={`Edit ${group.name}`} onClick={() => editGroup(group)}>Edit</button>
-          <button className="btn-danger" disabled={busy} aria-label={`Delete ${group.name}`} onClick={() => removeGroup(group)}>Delete</button>
-        </div>
+      {loadError && <p role="alert">{loadError} <button className="btn-secondary" onClick={refresh}>Try again</button></p>}
+      {!groups && !loadError && <p role="status">Loading sub-categories…</p>}
+      <div className="curation-chips">
+        <button type="button" aria-pressed={filter === ''} disabled={busy} onClick={() => filterBy('')}>All items</button>
+        <button type="button" aria-pressed={filter === 'unassigned' && !heading} disabled={busy}
+          onClick={() => filterBy('unassigned')}>Unassigned (hidden)</button>
+      </div>
+      {!!groups?.length && <ul className="curation-groups">{groups.map((group, index) => <li key={group.id}>
+        {editing === group.id ? <form className="curation-inline" onSubmit={event => {
+          event.preventDefault();
+          if (rename.trim()) void changeGroup(groupsPath + group.id + '/', 'PATCH', 'Sub-category renamed.',
+            {name: rename.trim()}, () => setEditing(null));
+        }}>
+          <input aria-label={`Rename ${group.name}`} required maxLength={120} value={rename} onChange={event => setRename(event.target.value)} />
+          <button className="btn-primary" disabled={busy || !rename.trim()}>Save</button>
+          <button className="btn-ghost" type="button" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
+        </form> : <>
+          <button type="button" className="curation-group-name" aria-pressed={filter === String(group.id)} disabled={busy}
+            onClick={() => filterBy(String(group.id))}>{group.name}<span>{group.item_count}</span></button>
+          <div className="curation-group-actions">
+            {(['up', 'down'] as const).map(direction => <button key={direction} type="button" className="btn-ghost"
+              aria-label={`Move ${group.name} ${direction}`} disabled={busy || (direction === 'up' ? index === 0 : index === groups.length - 1)}
+              onClick={() => changeGroup(groupsPath + group.id + '/', 'PATCH', 'Sub-categories reordered.', {direction})}>
+              {direction === 'up' ? '↑' : '↓'}
+            </button>)}
+            <button type="button" className="btn-ghost" disabled={busy} onClick={() => {setRename(group.name); setEditing(group.id);}}>Rename</button>
+            <button type="button" className="btn-danger" aria-label={`Delete ${group.name}`} disabled={busy} onClick={() => removeGroup(group)}>Delete</button>
+          </div>
+        </>}
       </li>)}</ul>}
-    </section>
-    <section>
-      <h3>Organize items</h3>
-      <div className="form-grid">
-        <label>Show items <select disabled={busy} value={filter} onChange={event => {setFilter(event.target.value); goTo(1);}}>
-          <option value="unassigned">Unassigned (hidden from app)</option><option value="">All items</option>
-          {groups?.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
-        </select></label>
-        <label>Search by item name or code <input type="search" disabled={busy} value={search}
-          onChange={event => {setSearch(event.target.value); goTo(1);}} /></label>
-        <label>Destination sub-category <select disabled={busy} value={destination} onChange={event => setDestination(event.target.value)}>
-          <option value="">Choose a sub-category</option>
-          {groups?.map(group => <option key={group.id} value={group.id}>{group.name}</option>)}
-        </select></label>
-      </div>
-      <div className="decision-buttons">
-        <button className="btn-primary" disabled={busy || !selected.length || !destination} onClick={() => moveItems(Number(destination))}>Move to sub-category</button>
-        <button className="btn-secondary" disabled={busy || !selected.length} onClick={() => moveItems(null)}>Remove from sub-category</button>
-        <span aria-live="polite">{selected.length} selected</span>
-      </div>
+    </aside>
+
+    <section className="curation-products">
+      <header className="curation-product-header">
+        <h3>Products</h3>
+        <input type="search" aria-label="Search by item name or code" placeholder="Search by item name or code" disabled={busy}
+          value={search} onChange={event => {setSearch(event.target.value); resetSelection();}} />
+      </header>
+      {(headings.length > 0 || heading) && <div className="curation-heading-filters">
+        <h4>Unassigned PDF headings</h4>
+        <div className="curation-chips curation-heading-strip">
+          {headings.map(item => <button key={item.heading} type="button" disabled={busy} aria-pressed={heading === item.heading}
+            onClick={() => filterBy('unassigned', heading === item.heading ? '' : item.heading)}>
+            {item.heading.toUpperCase()} ({item.count.toLocaleString()})
+          </button>)}
+          {heading && <button type="button" disabled={busy} onClick={() => filterBy('unassigned')}>Clear PDF heading</button>}
+        </div>
+      </div>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
       {page.error ? <p role="alert">{page.error} <button className="btn-secondary" onClick={page.reload}>Try again</button></p>
         : !page.data ? <p role="status">Loading items…</p>
         : !rows.length ? <p>No items match these filters.</p>
-        : <div className="catalogue-items-scroll">
-          <table aria-label="Items to organize">
-            <thead><tr><th><label><input type="checkbox" disabled={busy} checked={allSelected}
-              onChange={event => setSelected(event.target.checked ? rows.map(item => item.id) : [])} /> Select all on this page</label></th>
-              <th>Item</th><th>Item code</th><th>Sub-category</th></tr></thead>
-            <tbody>{rows.map(item => <tr key={item.id}>
-              <td><input type="checkbox" aria-label={`Select ${item.name} (${item.code})`} disabled={busy} checked={selected.includes(item.id)}
-                onChange={event => setSelected(event.target.checked ? [...selected, item.id] : selected.filter(id => id !== item.id))} /></td>
-              <td>{item.name}</td><td>{item.code}</td>
-              <td>{groups?.find(group => group.id === item.curated_sub_category_id)?.name ?? 'Unassigned'}
-                {!item.dealer_visible && <small> · Hidden from dealer app</small>}</td>
-            </tr>)}</tbody>
-          </table>
+        : <>
+          {!selected.length && <div className="curation-match-bar"><span>{matchingCount.toLocaleString()} matching items</span>{selectMatching}</div>}
+          <div className="catalogue-items-scroll">
+            <table className="curation-product-table" aria-label="Items to organize">
+              <thead><tr><th><input type="checkbox" aria-label="Select all on this page" disabled={busy} checked={allOnPage}
+                onChange={event => setSelected(current => event.target.checked
+                  ? [...new Set([...current, ...rows.map(item => item.id)])]
+                  : current.filter(id => !rows.some(item => item.id === id)))} /></th>
+                <th>Product</th><th>Item code</th><th>Sub-category</th><th>Move to</th></tr></thead>
+              <tbody>{rows.map(item => <tr key={item.id}>
+                <td><input type="checkbox" aria-label={`Select ${item.name} (${item.code})`} disabled={busy} checked={selectedIds.has(item.id)}
+                  onChange={event => setSelected(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))} /></td>
+                <td><div className="curation-product-title">
+                  {item.image_url ? <img src={item.image_url} alt="" loading="lazy" /> : <span className="curation-image-placeholder" aria-hidden="true">▧</span>}
+                  <div><strong>{item.name}</strong>{item.pdf_heading && <small>{item.pdf_heading}</small>}</div>
+                </div></td>
+                <td>{item.code}</td>
+                <td><span className="status-pill" data-status={item.dealer_visible ? 'ACTIVE' : 'PENDING'}>
+                  {groups?.find(group => group.id === item.curated_sub_category_id)?.name ?? 'Unassigned'}
+                </span></td>
+                <td><select aria-label={`Move ${item.name} (${item.code}) to`} value="" disabled={busy || !groups?.length}
+                  onChange={event => {if (event.target.value) void moveItems([item.id], event.target.value === 'unassigned' ? null : Number(event.target.value));}}>
+                  <option value="">Move to…</option>{destinationOptions}
+                  {item.curated_sub_category_id !== null && <option value="unassigned">Unassigned</option>}
+                </select></td>
+              </tr>)}</tbody>
+            </table>
+          </div>
           <nav className="decision-buttons" aria-label="Items to organize pages">
-            <button className="btn-secondary" disabled={busy || !page.data.previous} onClick={() => goTo(page.number - 1)}>Previous</button>
-            <span>Page {page.number} · {page.data.count} items</span>
-            <button className="btn-secondary" disabled={busy || !page.data.next} onClick={() => goTo(page.number + 1)}>Next</button>
+            <button className="btn-secondary" disabled={busy || !page.data.previous} onClick={() => page.setNumber(page.number - 1)}>Previous</button>
+            <span>Page {page.number} · {matchingCount.toLocaleString()} items</span>
+            <button className="btn-secondary" disabled={busy || !page.data.next} onClick={() => page.setNumber(page.number + 1)}>Next</button>
           </nav>
-        </div>}
+        </>}
+      {!!selected.length && <div className="curation-action-bar" role="region" aria-label="Selected product actions">
+        <strong aria-live="polite">{selected.length.toLocaleString()} {selected.length === 1 ? 'item' : 'items'} selected</strong>
+        {selected.length < matchingCount && selectMatching}
+        <select aria-label="Destination sub-category" disabled={busy} value={destination} onChange={event => setDestination(event.target.value)}>
+          <option value="">Move to…</option>{destinationOptions}
+        </select>
+        <button className="btn-primary" disabled={busy || !destination} onClick={() => moveItems(selected, Number(destination))}>Move items</button>
+        <button className="btn-secondary" disabled={busy} onClick={() => moveItems(selected, null)}>Remove from sub-category</button>
+        <button className="btn-ghost" disabled={busy} onClick={() => setSelected([])}>Clear selection</button>
+      </div>}
     </section>
-  </>;
+  </div>;
 }

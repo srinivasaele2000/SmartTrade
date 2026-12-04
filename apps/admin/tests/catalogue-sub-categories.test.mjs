@@ -13,7 +13,7 @@ const compiled = ts.transpileModule(source, {compilerOptions: {
 
 test('staff can create a brand sub-category and move selected items to it', async () => {
   assert.equal(pageFromHash('#sub-categories'), 'sub-categories');
-  const brand = {id: 3, name: 'Fixture', unassigned: 2, organized: 0};
+  const brand = {id: 3, name: 'Fixture', unassigned: 3, organized: 0, live: 0};
   const rows = [11, 12].map(id => ({id, name: 'Switch', code: 'SW-' + id, curated_sub_category_id: null}));
   const requests = [];
   const group = {id: 7, name: 'Modular Switches', display_order: 2, item_count: 0};
@@ -21,6 +21,7 @@ test('staff can create a brand sub-category and move selected items to it', asyn
   let hooks;
   let index;
   let reloaded = 0;
+  let itemFilters = '';
   const effects = [];
   const imports = {
     'react/jsx-runtime': require('react/jsx-runtime'),
@@ -34,14 +35,20 @@ test('staff can create a brand sub-category and move selected items to it', asyn
       useEffect(effect) {effects.push(effect);},
     },
     './api': {async requestApi(_base, path, _token, options) {
-      if (!options.method) {
+      if (!options?.method) {
+        if (path.includes('select_all=1')) {
+          assert.match(path, /pdf_heading=bell\+push/);
+          return {product_ids: [11, 12, 13]};
+        }
+        if (path.includes('facets=pdf_headings')) return [{heading: 'bell push', count: 3}];
         if (path.endsWith('sub-categories/')) return requests.length ? [group] : [];
         return [brand];
       }
       requests.push([path, options.method, JSON.parse(options.body)]);
     }},
-    './useAdminPage': {useAdminPage() {
-      return {number: 1, setNumber() {}, reload() {reloaded++;}, data: {results: rows, count: rows.length}};
+    './useAdminPage': {useAdminPage(_base, _token, _path, params) {
+      itemFilters = params;
+      return {number: 1, setNumber() {}, reload() {reloaded++;}, data: {results: rows, count: 3}};
     }},
   };
   const module = {exports: {}};
@@ -72,25 +79,32 @@ test('staff can create a brand sub-category and move selected items to it', asyn
   effects[0]();
   await settle();
   render().find(node => node.type === 'select').props.onChange({target: {value: '3'}});
-  let nodes = render();
-  const [name, order] = nodes.filter(node => node.type === 'input');
-  name.props.onChange({target: {value: ' Modular Switches '}});
-  order.props.onChange({target: {value: '2'}});
+  get(render(), 'input', 'Add sub-category').onChange({target: {value: ' Modular Switches '}});
   get(render(), 'form', 'Create sub-category').onSubmit({preventDefault() {}});
   await settle();
   assert.deepEqual(requests[0], ['/staff/catalogue/curation/brands/3/sub-categories/', 'POST',
-    {name: 'Modular Switches', display_order: 2}]);
+    {name: 'Modular Switches'}]);
 
   render();
   effects[1]();
   await settle();
-  nodes = render();
-  const destination = nodes.filter(node => node.type === 'select').at(-1);
-  destination.props.onChange({target: {value: '7'}});
-  nodes.find(node => node.type === 'input' && node.props.type === 'checkbox').props.onChange({target: {checked: true}});
-  get(render(), 'button', 'Move to sub-category').onClick();
+  const chip = render().find(node => node.type === 'button' && Array.isArray(node.props.children) &&
+    node.props.children[0] === 'BELL PUSH');
+  chip.props.onClick();
+  render();
+  assert.equal(new URLSearchParams(itemFilters).get('pdf_heading'), 'bell push');
+  await get(render(), 'select', 'Move Switch (SW-11) to').onChange({target: {value: '7'}});
   await settle();
   assert.deepEqual(requests[1], ['/staff/catalogue/curation/brands/3/items/', 'POST',
-    {product_ids: [11, 12], sub_category_id: 7}]);
-  assert.equal(reloaded, 2);
+    {product_ids: [11], sub_category_id: 7}]);
+
+  const selectAll = render().find(node => node.type === 'button' && Array.isArray(node.props.children) &&
+    node.props.children[0] === 'Select all ');
+  await selectAll.props.onClick();
+  get(render(), 'select', 'Destination sub-category').onChange({target: {value: '7'}});
+  get(render(), 'button', 'Move items').onClick();
+  await settle();
+  assert.deepEqual(requests[2], ['/staff/catalogue/curation/brands/3/items/', 'POST',
+    {product_ids: [11, 12, 13], sub_category_id: 7}]);
+  assert.equal(reloaded, 3);
 });

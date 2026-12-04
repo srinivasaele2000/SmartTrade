@@ -614,9 +614,25 @@ class CatalogueExtractionTests(TestCase):
         self.assertEqual(duplicate.status_code, 400)
         self.assertEqual(self.client.get(root).data[0]['unassigned'], 1)
         self.assertEqual(self.client.get(path + 'items/', {'sub_category': 'unassigned'}).data['count'], 1)
+        Product.objects.filter(pk=product.pk).update(specifications={'Sub-category': 'BELL PUSH'})
+        items_path = path + 'items/'
+        self.assertEqual(self.client.get(items_path, {'facets': 'pdf_headings'}).data,
+                         [{'heading': 'bell push', 'count': 1}])
+        filters = {'pdf_heading': 'bell push', 'sub_category': 'unassigned', 'search': 'CURATE'}
+        self.assertEqual(self.client.get(items_path, filters).data['results'][0]['pdf_heading'], 'BELL PUSH')
+        self.assertEqual(self.client.get(items_path, {**filters, 'select_all': '1'}).data,
+                         {'product_ids': [product.pk]})
+        self.assertEqual(self.client.get(items_path, {'pdf_heading': 'bell'}).data['count'], 0)
+        second = self.client.post(group_path, {'name': 'Plates'}, format='json')
+        self.assertEqual(second.data['display_order'], 4)
+        second_id = second.data['id']
+        self.assertEqual(self.client.patch(f'{group_path}{second_id}/', {'direction': 'up'}, format='json').status_code, 200)
+        self.assertEqual([row['id'] for row in self.client.get(group_path).data], [second_id, group])
         move = {'product_ids': [product.pk], 'sub_category_id': group}
         self.assertEqual(self.client.post(path + 'items/', move, format='json').status_code, 200)
         self.assertEqual(self.client.get(root).data[0]['organized'], 1)
+        self.assertEqual(self.client.get(root).data[0]['live'], 1)
+        self.assertEqual(self.client.get(items_path, {'facets': 'pdf_headings'}).data, [])
         self.assertEqual(dealer.get(brands).data['count'], 1)
         self.assertEqual(dealer.get(categories).data['count'], 1)
         self.assertEqual(dealer.get(items, {'facets': 'sub_categories', 'brand': self.association.brand_id}).data,
