@@ -58,7 +58,7 @@ function workspace() {
   };
   const native = {StyleSheet: {create: styles => styles}};
   for (const name of ['View','Text','ScrollView','ActivityIndicator','TextInput']) native[name] = name;
-  const imports = { './trade-theme': theme,
+  const imports = { './icons': {Check: () => null, CheckedBox: () => null, EmptyBox: () => null}, './trade-theme': theme,
     'react-native-safe-area-context': {useSafeAreaInsets: () => ({bottom: 48})},
     './DealerActivity': {DealerActivity: () => null},
     './featureFlags': {SHOW_DEALER_INCOMING_COMMERCIAL_MODULES: false},

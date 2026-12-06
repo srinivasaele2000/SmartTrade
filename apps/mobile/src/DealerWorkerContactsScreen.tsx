@@ -1,3 +1,4 @@
+import {CheckedBox, EmptyBox} from './icons';
 import {trade} from './trade-theme';
 import {useCallback, useState} from 'react';
 import {ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
@@ -16,7 +17,7 @@ export const onboardingStyles = StyleSheet.create({
   card: {backgroundColor: trade.surface, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: trade.border, gap: 8},
   label: {color: trade.heading, fontSize: 14, lineHeight: 19, fontWeight: '700'},
   body: {color: trade.secondary, fontSize: 13, lineHeight: 19},
-  error: {color: '#9c2820'},
+  error: {color: trade.danger},
   input: {borderWidth: 1, borderColor: trade.border, borderRadius: 9, minHeight: 44, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, color: trade.ink},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
   checkbox: {minHeight: 52, paddingVertical: 8},
@@ -119,10 +120,10 @@ function WorkerForm({api, token, existing, done, reloadStatus}: {
           {index >= lockedCount && (Platform.OS === 'android' || Platform.OS === 'ios') &&
             <Button variant="secondary" title="Pick from Contacts" disabled={!editable}
               loading={picking === index} onPress={() => pick(index)} />}
-          <TextInput accessibilityLabel={label + ' name'} placeholder="Worker name" style={s.input}
+          <TextInput placeholderTextColor={trade.secondary} accessibilityLabel={label + ' name'} placeholder="Worker name" style={s.input}
             value={worker.name} editable={editable} maxLength={160} onChangeText={name => update(index, {name})} />
           <View style={s.row}><Text style={s.label}>+91</Text>
-            <TextInput accessibilityLabel={label + ' mobile number'} placeholder="98765 43210" style={[s.input, {flex: 1}]}
+            <TextInput placeholderTextColor={trade.secondary} accessibilityLabel={label + ' mobile number'} placeholder="98765 43210" style={[s.input, {flex: 1}]}
               value={/^[0-9]{0,10}$/.test(worker.mobile) ? displayIndianMobile(worker.mobile) : worker.mobile}
               keyboardType="phone-pad" editable={editable} maxLength={40}
               onChangeText={mobile => update(index, {mobile: normalizeWorkerMobile(mobile) || mobile.trim()})} />
@@ -132,13 +133,13 @@ function WorkerForm({api, token, existing, done, reloadStatus}: {
               'Enter a valid 10-digit Indian mobile number.')) &&
             <Text accessibilityRole="alert" style={s.error}>{duplicates[index] || rowErrors[index] ||
               (pickerError?.index === index ? pickerError.message : 'Enter a valid 10-digit Indian mobile number.')}</Text>}
-          <TextInput accessibilityLabel={label + ' trade'} placeholder="Trade, e.g. Electrician" style={s.input}
+          <TextInput placeholderTextColor={trade.secondary} accessibilityLabel={label + ' trade'} placeholder="Trade, e.g. Electrician" style={s.input}
             value={worker.trade} editable={editable} maxLength={120} onChangeText={trade => update(index, {trade})} />
         </View>;
       })}
       <Pressable accessibilityRole="checkbox" accessibilityState={{checked: consent, disabled: busy}}
         disabled={busy} onPress={() => setConsent(value => !value)} style={[s.row, s.checkbox]}>
-        <Text style={s.label}>{consent ? '☑' : '☐'}</Text>
+        {consent ? <CheckedBox size={22} color={trade.accent} /> : <EmptyBox size={22} color={trade.secondary} />}
         <Text style={s.checkboxText}>I confirm these trade workers have consented to being registered under my dealer network.</Text>
       </Pressable>
       {error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}

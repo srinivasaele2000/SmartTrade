@@ -1,5 +1,5 @@
 import {showAlert} from './platform-alert';
-import {useCallback, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text, TextInput, View} from 'react-native';
 import {Button} from './Button';
 import type {ApiClient} from './api';
@@ -16,13 +16,16 @@ const fields = [
   ['hsn_sac_code', 'HSN / SAC code (optional)', 32], ['list_price_per_unit', 'List price per unit (₹)', 13],
 ] as const;
 
-export default function GeneralItems({api, token, items, initiallyAdding, disabled, canAdd, onQuantity, addAndOpen, onArchive}: {
-  api: ApiClient; token: string; items: EstimateLine[]; initiallyAdding: boolean; disabled: boolean; canAdd: boolean;
+export default function GeneralItems({api, token, items, initiallyAdding, addRequest, disabled, canAdd, onQuantity, addAndOpen, onArchive}: {
+  api: ApiClient; token: string; items: EstimateLine[]; initiallyAdding: boolean; addRequest?: {tab: string; add?: boolean}; disabled: boolean; canAdd: boolean;
   onQuantity: (item: GeneralItem, quantity: number) => void; addAndOpen: (item: GeneralItem) => void;
   onArchive: (id: number) => void;
 }) {
   const [form, setForm] = useState<typeof blank | null>(initiallyAdding ? blank : null);
   const [editing, setEditing] = useState<number>();
+  useEffect(() => {
+    if (addRequest !== undefined) {setEditing(undefined); setForm(blank); setError('');}
+  }, [addRequest]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const search = useDebouncedSearch();
@@ -60,7 +63,7 @@ export default function GeneralItems({api, token, items, initiallyAdding, disabl
       <Text style={tradeType.row}>{editing ? 'Edit General Item' : 'New General Item'}</Text>
       {fields.map(([key, label, max]) => <View key={key}>
         <Text style={tradeType.meta}>{label}</Text>
-        <TextInput style={s.input} value={form[key]} accessibilityLabel={label} maxLength={max} editable={!busy && !disabled}
+        <TextInput placeholderTextColor={trade.secondary} style={s.input} value={form[key]} accessibilityLabel={label} maxLength={max} editable={!busy && !disabled}
           keyboardType={key === 'list_price_per_unit' ? 'decimal-pad' : 'default'}
           onChangeText={value => setForm({...form, [key]: value})} />
       </View>)}
@@ -68,7 +71,7 @@ export default function GeneralItems({api, token, items, initiallyAdding, disabl
       {canAdd && <Button variant="secondary" title="Save & Add to Estimate" disabled={busy || disabled} onPress={() => save(true)} />}
       <Button variant="tertiary" title="Cancel" disabled={busy} onPress={() => {setForm(null); setEditing(undefined); setError('');}} />
     </View>}
-    <TextInput style={s.input} value={search.text} onChangeText={search.change} onSubmitEditing={search.submit}
+    <TextInput placeholderTextColor={trade.secondary} style={s.input} value={search.text} onChangeText={search.change} onSubmitEditing={search.submit}
       accessibilityLabel="Search General Items" placeholder="Search name, code or HSN" returnKeyType="search" />
     {search.pending || list.state.status === 'loading' ? <ActivityIndicator accessibilityLabel="Loading General Items" />
       : list.state.status === 'error' ? <>
@@ -98,10 +101,10 @@ export default function GeneralItems({api, token, items, initiallyAdding, disabl
                   })},
                 ])} />
               {canAdd && (quantity ? <>
-                <Button variant="tertiary" compact title="−" accessibilityLabel={'Decrease ' + item.product_name}
+                <Button variant="tertiary" compact gridIconOnly icon="minus" title="−" accessibilityLabel={'Decrease ' + item.product_name}
                   disabled={busy || disabled} onPress={() => onQuantity(item, Math.max(0, Number(quantity) - 1))} />
-                <Text>{quantity}</Text>
-                <Button variant="tertiary" compact title="+" accessibilityLabel={'Increase ' + item.product_name}
+                <Text style={{color: trade.ink}}>{quantity}</Text>
+                <Button variant="tertiary" compact gridIconOnly icon="plus" title="+" accessibilityLabel={'Increase ' + item.product_name}
                   disabled={busy || disabled} onPress={() => onQuantity(item, Number(quantity) + 1)} />
               </> : <Button variant="primary" compact title="Add to Estimate" disabled={busy || disabled} onPress={() => onQuantity(item, 1)} />)}
             </View>
@@ -117,6 +120,6 @@ const s = StyleSheet.create({
   section: {gap: 9}, card: {borderWidth: 1, borderColor: trade.border, borderRadius: 10, backgroundColor: trade.surface, padding: 12, gap: 7},
   input: {minHeight: 44, paddingHorizontal: 9, color: trade.ink, borderWidth: 1, borderColor: trade.border, borderRadius: 8},
   row: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6},
-  pill: {fontSize: 12, color: trade.heading, backgroundColor: '#e6f4ed', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3},
-  error: {color: '#9c2820'},
+  pill: {fontSize: 12, color: trade.heading, backgroundColor: trade.successTint, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3},
+  error: {color: trade.danger},
 });

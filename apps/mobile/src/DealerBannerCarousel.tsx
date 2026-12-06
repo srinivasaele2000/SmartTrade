@@ -1,9 +1,10 @@
+import {ArrowRight} from './icons';
 import {useEffect, useRef, useState, type ComponentRef} from 'react';
 import {Animated, AppState, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {Image} from 'expo-image';
 
 const themes = {emerald: '#104537', indigo: '#302a73', amber: '#783a0a', slate: '#243247', crimson: '#831f3d'};
-const cta = {none: '', brand: 'Shop Brand ›', category: 'Browse Category ›', item: 'View Product ›', support_chat: 'Chat with Admin ›'};
+const cta = {none: '', brand: 'Shop Brand', category: 'Browse Category', item: 'View Product', support_chat: 'Chat with Admin'};
 
 export type DealerBanner = {
   id: number; title: string; subtitle: string; image_url: string | null;
@@ -21,7 +22,7 @@ function TextBanner({banner, width, withDots}: {banner: DealerBanner; width: num
     <View style={[styles.outline, {width: width * 0.58, height: width * 0.58, right: -width * 0.20, bottom: -width * 0.36}]} />
     {(!!banner.badge_text || !!actionLabel) && <View style={styles.pills}>
       {!!banner.badge_text && <Text style={styles.badge} numberOfLines={1}>{banner.badge_text}</Text>}
-      {!!actionLabel && <Text style={styles.cta} numberOfLines={1}>{actionLabel}</Text>}
+      {!!actionLabel && <View style={styles.cta}><Text style={styles.ctaLabel} numberOfLines={1}>{actionLabel}</Text><ArrowRight size={13} color="#F8FAFC" /></View>}
     </View>}
     <Text style={[styles.headline, {fontSize: headlineSize, lineHeight: Math.round(headlineSize * 1.1)}]} numberOfLines={3}>{banner.title}</Text>
     {!!banner.subtitle && <Text style={styles.subtitle} numberOfLines={2}>{banner.subtitle}</Text>}
@@ -116,7 +117,8 @@ const styles = StyleSheet.create({
   outline: {position: 'absolute', borderRadius: 999, borderWidth: 1, borderColor: '#ffffff4d'},
   pills: {flexDirection: 'row', alignItems: 'center', gap: 7},
   badge: {flexShrink: 1, overflow: 'hidden', borderRadius: 14, backgroundColor: '#fff', color: '#192431', paddingHorizontal: 8, paddingVertical: 4, fontSize: 11, fontWeight: '700'},
-  cta: {marginLeft: 'auto', overflow: 'hidden', borderRadius: 14, backgroundColor: '#0004', color: '#fff', paddingHorizontal: 8, paddingVertical: 4, fontSize: 11, fontWeight: '700'},
+  cta: {marginLeft: 'auto', overflow: 'hidden', borderRadius: 14, backgroundColor: '#0004', paddingHorizontal: 8, paddingVertical: 4, flexDirection: 'row', alignItems: 'center', gap: 3},
+  ctaLabel: {color: '#F8FAFC', fontSize: 11, fontWeight: '700'},
   headline: {color: '#fff', fontWeight: '800'},
   subtitle: {color: '#fffdebef', fontSize: 13, lineHeight: 16},
   caption: {position: 'absolute', bottom: 0, left: 0, right: 0, padding: 12, backgroundColor: '#10241fdb'},

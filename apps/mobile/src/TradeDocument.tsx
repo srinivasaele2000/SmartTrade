@@ -118,8 +118,8 @@ export function DocumentLedgerRow({party, reference, amount, status, onPress, di
 }
 
 const styles = StyleSheet.create({
-  frame: {borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: trade.surface},
-  strip: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: 10, backgroundColor: '#F1F5F9', borderBottomWidth: 1, borderColor: trade.border},
+  frame: {borderWidth: 1, borderColor: "rgba(148, 163, 184, 0.20)", backgroundColor: trade.surface},
+  strip: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: 10, backgroundColor: trade.input, borderBottomWidth: 1, borderColor: trade.border},
   badge: {...tradeType.meta, color: trade.accent, fontWeight: '700', letterSpacing: 0.6},
   status: {...tradeType.meta, color: trade.accent, backgroundColor: trade.accentTint, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 8},
   flex: {flex: 1, minWidth: 0, gap: 4},
@@ -127,7 +127,7 @@ const styles = StyleSheet.create({
   column: {flex: 1, minWidth: 0, padding: 8, gap: 4},
   divider: {borderLeftWidth: 1, borderColor: trade.border},
   tableRow: {flexDirection: 'row'},
-  tableHeader: {backgroundColor: '#F1F5F9'},
+  tableHeader: {backgroundColor: trade.input},
   zebra: {backgroundColor: trade.screen},
   cell: {borderRightWidth: 1, borderBottomWidth: 1, borderColor: trade.border, justifyContent: 'center', paddingHorizontal: 4, paddingVertical: 6},
   description: {gap: 3},

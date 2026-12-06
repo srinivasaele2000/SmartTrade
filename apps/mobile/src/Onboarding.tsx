@@ -1,3 +1,4 @@
+import {Check, CheckedBox, EmptyBox} from './icons';
 import {trade} from './trade-theme';
 import {StickyBottomBar} from './StickyBottomBar';
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
@@ -25,7 +26,7 @@ function Field({label, value, set, disabled = false, postalPin = false, mobile =
   label: string; value: string; set: (value: string) => void; disabled?: boolean; postalPin?: boolean; mobile?: boolean;
 }) {
   const [touched, setTouched] = useState(false);
-  const input = <TextInput accessibilityLabel={mobile ? label + ', country code plus 91' : label}
+  const input = <TextInput placeholderTextColor={trade.secondary} accessibilityLabel={mobile ? label + ', country code plus 91' : label}
     value={mobile ? displayIndianMobile(indianMobileDigits(value)) : value}
     onChangeText={mobile ? text => set(text ? '+91' + indianMobileDigits(text) : '') : postalPin ? text => set(indianPinDigits(text)) : set}
     onBlur={() => setTouched(true)} editable={!disabled} maxLength={postalPin ? 6 : undefined}
@@ -72,7 +73,7 @@ function useSave() {
 }
 
 function Feedback({message, error}: {message: string; error: string}) {
-  return <>{message !== '' && <Text accessibilityLiveRegion="polite">{message}</Text>}
+  return <>{message !== '' && <Text style={{color: trade.ink}} accessibilityLiveRegion="polite">{message}</Text>}
     {error !== '' && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}</>;
 }
 
@@ -93,19 +94,19 @@ export function IdentityFields({api, token, personal = false, editable = true}: 
     }
   }, [record, personal]);
   if (!record) return <View style={styles.card}>
-    <Text accessibilityLiveRegion="polite">{load.state.status === 'error' ? load.state.message : 'Loading profile…'}</Text>
+    <Text style={{color: trade.ink}} accessibilityLiveRegion="polite">{load.state.status === 'error' ? load.state.message : 'Loading profile…'}</Text>
     {load.state.status === 'error' && <Button variant="secondary" title="Retry profile" onPress={() => setRevision(n => n + 1)} />}
   </View>;
   return <View style={styles.card}>
     <Text style={styles.heading}>{personal ? 'Personal profile' : 'Business identity and registered address'}</Text>
-    {personal ? <Text>Account mobile: {record.mobile_e164}</Text> : <Text>Registered address is separate from operating branches. Identifiers are not government verified.</Text>}
+    {personal ? <Text style={{color: trade.ink}}>Account mobile: {record.mobile_e164}</Text> : <Text style={{color: trade.ink}}>Registered address is separate from operating branches. Identifiers are not government verified.</Text>}
     {Object.entries(fields).map(([key, label]) => <Field key={key} label={label} value={draft[key] ?? ''} postalPin={key.endsWith('pin_code')}
       disabled={!editable || action.busy} set={value => {
         dirty.current = true;
         setDraft(previous => ({...previous, [key]: value}));
       }} />)}
     {load.state.status === 'error' && <>
-      <Text accessibilityRole="alert">{load.state.message}</Text>
+      <Text style={{color: trade.ink}} accessibilityRole="alert">{load.state.message}</Text>
       <Button variant="secondary" title="Retry profile" onPress={load.retry} />
     </>}
     <Feedback {...action} />
@@ -125,7 +126,7 @@ export function IdentityFields({api, token, personal = false, editable = true}: 
 
 export function PersonalProfile({api}: {api: ApiClient}) {
   const {account, token} = useSession();
-  if (account?.account_type !== 'PERSONAL' || !token) return <Text>Sign in with a Personal account.</Text>;
+  if (account?.account_type !== 'PERSONAL' || !token) return <Text style={{color: trade.ink}}>Sign in with a Personal account.</Text>;
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
     <IdentityFields api={api} token={token} personal />
   </ScrollView>;
@@ -142,7 +143,7 @@ type Props = {api: ApiClient; token: string; editable: boolean};
 function Pager({value, number, change}: {value: Pick<Page<unknown>, 'next' | 'previous'>; number: number; change: (n: number) => void}) {
   return <View style={styles.row}>
     <Button variant="tertiary" title="Previous" disabled={!value.previous} onPress={() => change(number - 1)} />
-    <Text>Page {number}</Text>
+    <Text style={{color: trade.ink}}>Page {number}</Text>
     <Button variant="tertiary" title="Next" disabled={!value.next} onPress={() => change(number + 1)} />
   </View>;
 }
@@ -171,10 +172,10 @@ export function DealerDeclarations({api, token, editable}: Props) {
   const disabled = !editable || action.busy;
   return <View style={styles.card}>
     <Text style={styles.heading}>Dealer declarations</Text>
-    <Text>Declare the categories and brands you sell. Company authorization is managed separately.</Text>
+    <Text style={{color: trade.ink}}>Declare the categories and brands you sell. Company authorization is managed separately.</Text>
     <Button variant="tertiary" title="Refresh declarations" disabled={action.busy} onPress={() => setRevision(n => n + 1)} />
-    {current.state.status === 'error' && <Text accessibilityRole="alert">{current.state.message}</Text>}
-    {!saved ? current.state.status !== 'error' && <Text>Loading declarations…</Text> : <>
+    {current.state.status === 'error' && <Text style={{color: trade.ink}} accessibilityRole="alert">{current.state.message}</Text>}
+    {!saved ? current.state.status !== 'error' && <Text style={{color: trade.ink}}>Loading declarations…</Text> : <>
       <View style={styles.row}>{saved.category_options.map(label => <Button key={label} variant="navigation" title={label}
         disabled={disabled} selected={categories.includes(label)} onPress={() => {
           selectionsDirty.current = true;
@@ -186,11 +187,11 @@ export function DealerDeclarations({api, token, editable}: Props) {
           selectionsDirty.current = true;
           setBrands(previous => previous.filter(value => value.id !== brand.id));
         }} />)}
-      <Text>Tap a selected brand to remove it before saving.</Text>
+      <Text style={{color: trade.ink}}>Tap a selected brand to remove it before saving.</Text>
       <Field label="Search catalogue brands" value={search} set={setSearch} />
       <Button variant="secondary" title="Search brands" onPress={() => {setQuery(search.trim()); setBrandPage(1);}} />
       {choices.state.status === 'ready' ? <>
-        {choices.state.data.results.length === 0 && <Text>No matching catalogue brands.</Text>}
+        {choices.state.data.results.length === 0 && <Text style={{color: trade.ink}}>No matching catalogue brands.</Text>}
         {choices.state.data.results.filter(brand => !brands.some(value => value.id === brand.id)).map(brand =>
           <Button key={brand.id} variant="tertiary" title={brand.name + ' · ' + brand.company_name}
             disabled={disabled} onPress={() => {
@@ -198,7 +199,7 @@ export function DealerDeclarations({api, token, editable}: Props) {
               setBrands(previous => [...previous, brand]);
             }} />)}
         <Pager value={choices.state.data} number={brandPage} change={setBrandPage} />
-      </> : <Text>{choices.state.status === 'error' ? choices.state.message : 'Loading brands…'}</Text>}
+      </> : <Text style={{color: trade.ink}}>{choices.state.status === 'error' ? choices.state.message : 'Loading brands…'}</Text>}
       <Button variant="primary" title="Save declarations" disabled={disabled || current.state.status === 'error'} loading={action.busy}
         onPress={() => void action.save(async () => {
           const updated = await api.get(dealerPath + '/declarations', undefined, token, {
@@ -218,10 +219,10 @@ export function DealerDeclarations({api, token, editable}: Props) {
         setName(''); setContext(''); setSuggestionPage(1); setRevision(n => n + 1);
       }, 'Suggestion sent for review.')} />
     {suggestions.state.status === 'ready' ? <>
-      {suggestions.state.data.results.length === 0 && <Text>No brand suggestions.</Text>}
-      {suggestions.state.data.results.map(item => <Text key={item.id}>{item.name} · {item.status} · {istDateTime(item.created_at)}</Text>)}
+      {suggestions.state.data.results.length === 0 && <Text style={{color: trade.ink}}>No brand suggestions.</Text>}
+      {suggestions.state.data.results.map(item => <Text style={{color: trade.ink}} key={item.id}>{item.name} · {item.status} · {istDateTime(item.created_at)}</Text>)}
       <Pager value={suggestions.state.data} number={suggestionPage} change={setSuggestionPage} />
-    </> : <Text>{suggestions.state.status === 'error' ? suggestions.state.message : 'Loading suggestions…'}</Text>}
+    </> : <Text style={{color: trade.ink}}>{suggestions.state.status === 'error' ? suggestions.state.message : 'Loading suggestions…'}</Text>}
     <Feedback {...action} />
   </View>;
 }
@@ -238,28 +239,28 @@ export function DealerContacts({api, token, editable, header}: Props & {header?:
   return <View style={styles.screen}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.contactContent}>
   {header}<View style={styles.card}>
     <Text style={styles.heading}>Private trade-worker contacts</Text>
-    <Text>Only you and authorized staff can see these contacts. Confirm permission from each worker. SmartTrade does not independently verify consent or contact the worker.</Text>
+    <Text style={{color: trade.ink}}>Only you and authorized staff can see these contacts. Confirm permission from each worker. SmartTrade does not independently verify consent or contact the worker.</Text>
     <Button variant="tertiary" title="Refresh contacts" disabled={action.busy} onPress={() => setRevision(n => n + 1)} />
     {resource.state.status === 'ready' ? <>
       {resource.state.data.minimum_required > 0 && resource.state.data.count >= resource.state.data.minimum_required
         ? <View style={[styles.milestone, styles.celebration]} accessibilityLiveRegion="polite">
           <View style={styles.row}>
-            <Text accessible={false} style={styles.celebrationIcon}>✓</Text>
+            <Check size={42} color={trade.success} />
             <Text accessibilityRole="header" style={[styles.heading, styles.celebrationTitle]}>Network Milestone Completed</Text>
           </View>
           <Text style={styles.label}>{resource.state.data.count} of {resource.state.data.minimum_required} contacts added</Text>
-          <Text>You’ve met the trade contact requirement. Keep your business details up to date for verification. Approval still requires staff review.</Text>
+          <Text style={{color: trade.ink}}>You’ve met the trade contact requirement. Keep your business details up to date for verification. Approval still requires staff review.</Text>
         </View>
         : <View style={styles.milestone}>
         {resource.state.data.count === 0 && <Text style={styles.heading}>Build your electrician &amp; contractor network</Text>}
-        <Text>Add trade workers you regularly work with. Reach the minimum to submit your dealer profile for review.</Text>
+        <Text style={{color: trade.ink}}>Add trade workers you regularly work with. Reach the minimum to submit your dealer profile for review.</Text>
         <Text style={styles.label}>{resource.state.data.count} of {resource.state.data.minimum_required} added</Text>
         <ContactProgress count={resource.state.data.count} goal={resource.state.data.minimum_required} />
       </View>}
       {resource.state.data.results.map(item => <View key={item.id} style={styles.card}>
-        <Text>{item.name} · {item.trade} · {item.mobile_e164}</Text>
-        <Text>{item.location || 'Location not provided'}</Text>
-        <Text>Permission confirmed {istDateTime(item.consent_confirmed_at)}</Text>
+        <Text style={{color: trade.ink}}>{item.name} · {item.trade} · {item.mobile_e164}</Text>
+        <Text style={{color: trade.ink}}>{item.location || 'Location not provided'}</Text>
+        <Text style={{color: trade.ink}}>Permission confirmed {istDateTime(item.consent_confirmed_at)}</Text>
         <View style={styles.row}>
           <Button variant="secondary" title="Edit contact" disabled={disabled} onPress={() => {
             const {name, mobile_e164, trade, location} = item;
@@ -278,14 +279,14 @@ export function DealerContacts({api, token, editable, header}: Props & {header?:
         </View>
       </View>)}
       <Pager value={resource.state.data} number={number} change={setPage} />
-    </> : <Text>{resource.state.status === 'error' ? resource.state.message : 'Loading contacts…'}</Text>}
+    </> : <Text style={{color: trade.ink}}>{resource.state.status === 'error' ? resource.state.message : 'Loading contacts…'}</Text>}
     <Text style={styles.heading}>{editing ? 'Edit contact' : 'Add contact'}</Text>
     {(Object.entries({name: 'Worker name', mobile_e164: 'Worker mobile number', trade: 'Trade or occupation', location: 'Location (optional)'}) as [keyof ContactDraft, string][])
       .map(([key, label]) => <Field key={key} label={label} value={draft[key]} disabled={disabled} mobile={key === 'mobile_e164'}
         set={value => {setDraft(previous => ({...previous, [key]: value})); setConsent(false);}} />)}
     <Pressable accessibilityRole="checkbox" accessibilityState={{checked: consent, disabled}} disabled={disabled}
       style={styles.consent} onPress={() => setConsent(value => !value)}>
-      <Text accessible={false} style={styles.label}>{consent ? '☑' : '☐'}</Text>
+      {consent ? <CheckedBox size={22} color={trade.accent} /> : <EmptyBox size={22} color={trade.secondary} />}
       <Text style={styles.consentText}>I have permission from this person to share their business contact details.</Text>
     </Pressable>
     {editing !== null && <Button variant="secondary" title="Cancel edit" disabled={action.busy} onPress={reset} />}
@@ -306,11 +307,10 @@ const styles = StyleSheet.create({
   screen: {flex: 1}, contactContent: {padding: trade.gutter, gap: 8},
   phoneInput: {flex: 1}, prefix: {padding: 12, borderRadius: 8, backgroundColor: trade.successTint, color: trade.ink, fontWeight: '700'},
   milestone: {padding: trade.gutter, gap: 8, borderRadius: 10, backgroundColor: trade.successTint},
-  celebration: {borderColor: '#77aa8a', borderWidth: 1, backgroundColor: '#e0f3e7'},
-  celebrationIcon: {color: trade.surface, backgroundColor: trade.accent, borderRadius: 18, width: 36, lineHeight: 36, textAlign: 'center', fontSize: 14, fontWeight: '800'},
+  celebration: {borderColor: "rgba(148, 163, 184, 0.20)", borderWidth: 1, backgroundColor: trade.successTint},
   celebrationTitle: {flex: 1},
-  progressTrack: {height: 8, borderRadius: 4, backgroundColor: '#d0e2d7', overflow: 'hidden'},
-  progressFill: {height: '100%', backgroundColor: '#24734f'},
+  progressTrack: {height: 8, borderRadius: 4, backgroundColor: trade.input, overflow: 'hidden'},
+  progressFill: {height: '100%', backgroundColor: "#264231"},
   consent: {minHeight: 48, flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 8},
   consentText: {flex: 1, color: trade.ink},
   content: {padding: 16},
@@ -320,5 +320,5 @@ const styles = StyleSheet.create({
   label: {fontWeight: '600', color: trade.ink},
   input: {minHeight: 48, borderWidth: 1, borderColor: trade.border, borderRadius: 8, padding: 10, color: trade.ink},
   row: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8},
-  error: {color: '#9c2820'},
+  error: {color: trade.danger},
 });

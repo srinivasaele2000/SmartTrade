@@ -14,7 +14,7 @@ export function WorkforceFields({role, draft, change, disabled}: {
   return <>
     {workforce[role].fields.map(field => <View key={field.key} style={{gap: 6}}>
       <Text style={s.label}>{field.label}</Text>
-      <TextInput accessibilityLabel={field.label} value={draft[field.key] ?? ''} style={s.input}
+      <TextInput placeholderTextColor="#94A3B8" accessibilityLabel={field.label} value={draft[field.key] ?? ''} style={s.input}
         maxLength={field.limit} editable={!disabled} keyboardType={'numeric' in field && field.numeric ? 'number-pad' : 'default'}
         onChangeText={value => change({...draft, [field.key]: field.key === 'pin_code' ? indianPinDigits(value) :
           field.key === 'experience' ? value.replace(/\D/g, '') : value})} />

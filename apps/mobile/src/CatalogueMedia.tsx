@@ -1,7 +1,7 @@
 import {useEffect, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {Image} from 'expo-image';
-import {Package} from 'lucide-react-native';
+import {Package} from './icons';
 import {Button} from './Button';
 import {catalogueMediaUrl} from './catalogue-media-url';
 import {downloadLocalFile} from './local-files';
@@ -19,7 +19,8 @@ export function CatalogueImage({apiBase, reference, name, detail = false, compac
       ? <Image source={{uri: url}} cachePolicy="memory-disk" contentFit="contain" style={styles.image}
           accessible accessibilityLabel={name + ' product image'} onError={() => setFailedUrl(url)} />
       : <View style={styles.placeholder} accessible={compact} accessibilityLabel={compact ? 'No product image' : undefined}>
-          {initials ? <Text style={styles.initials}>{initials}</Text> : <Package color="#52675c" size={grid ? 14 : compact ? 24 : 36} aria-hidden={true} />}
+          <Package color="#475569" size={grid ? 28 : compact ? 24 : 36} aria-hidden={true} />
+          {initials && <Text style={styles.initials}>{initials}</Text>}
           {!compact && !grid && <Text style={styles.placeholderText}>No product image</Text>}
         </View>}
   </View>;
@@ -65,7 +66,7 @@ export function CataloguePdf({apiBase, reference, productId, productName}: {
 }
 
 const styles = StyleSheet.create({
-  frame: {height: 132, borderRadius: 10, overflow: 'hidden', backgroundColor: '#edf2ef'},
+  frame: {height: 132, borderRadius: 10, overflow: 'hidden', backgroundColor: '#F1F5F9'},
   detail: {height: 220},
   grid: {height: '100%', borderRadius: 0, backgroundColor: '#f8fafc', padding: 2},
   initials: {fontSize: 11, fontWeight: '700', color: '#475569', backgroundColor: '#e2e8f0', borderRadius: 4, padding: 2},
@@ -74,5 +75,5 @@ const styles = StyleSheet.create({
   placeholder: {flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8},
   placeholderText: {color: '#52675c', fontSize: 14},
   action: {gap: 8},
-  error: {color: '#9c2820'},
+  error: {color: '#FDA4AF'},
 });

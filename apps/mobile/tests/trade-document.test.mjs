@@ -7,7 +7,7 @@ import * as theme from '../src/trade-theme.ts';
 import * as estimates from '../src/dealer-estimates.ts';
 
 const jsx = (type, props) => ({type, props});
-const native = new Proxy({StyleSheet: {create: styles => styles}}, {get: (value, name) => value[name] ?? name});
+const native = new Proxy({StyleSheet: {create: styles => styles}, useWindowDimensions: () => ({width: 390})}, {get: (value, name) => value[name] ?? name});
 const base = {
   'react/jsx-runtime': {jsx, jsxs: jsx, Fragment: 'fragment'}, 'react-native': native,
   './india': india, './trade-theme': theme, './Button': {Button: props => jsx('Button', props)},
@@ -36,7 +36,7 @@ const product = {product: 42, product_name: 'ZIVA 6A Switch', product_code: '680
 test('estimate builder renders a tax grid and recalculates when draft quantity changes', () => {
   const state = ['Estimate', false, [product]];
   let index = 0;
-  const react = {useCallback: callback => callback, useState(initial) {
+  const react = {useEffect: () => {}, useCallback: callback => callback, useState(initial) {
     const slot = index++;
     if (!(slot in state)) state[slot] = initial;
     return [state[slot], value => {state[slot] = typeof value === 'function' ? value(state[slot]) : value;}];
@@ -79,9 +79,9 @@ test('issued tax invoice renders the saved invoice metadata, HSN and tax amounts
   assert.match(result, /CGST ₹18\.00 SGST ₹18\.00 Grand Total \(₹\) ₹236\.00/);
 });
 
-test('product grid keeps eight columns and preserves the product action', () => {
+test('product grid adapts from two to five columns and preserves the product action', () => {
   const media = [];
-  const {CatalogueGrid, ProductGridCard} = load('CatalogueBrowseCards', {
+  const {catalogueColumns, CatalogueGrid, ProductGridCard} = load('CatalogueBrowseCards', {
     ...base,
     './CatalogueMedia': {CatalogueImage: props => {media.push(props); return null;}},
   });
@@ -93,9 +93,10 @@ test('product grid keeps eight columns and preserves the product action', () => 
     children: jsx('Button', {title: '+ Add', onPress: () => {added = item.id;}}),
   });
   const grid = CatalogueGrid({items, render});
-  assert.equal(grid.props.children.length, 2);
-  assert.deepEqual(grid.props.children.map(row => row.props.children.flat().length), [8, 8]);
-  assert.equal(grid.props.children[1].props.children[0].length, 1);
+  assert.deepEqual([320, 640, 1040, 1440].map(catalogueColumns), [2, 3, 4, 5]);
+  assert.equal(grid.props.children.length, 5);
+  assert.deepEqual(grid.props.children.map(row => row.props.children.flat().length), [2, 2, 2, 2, 2]);
+  assert.equal(grid.props.children[4].props.children[0].length, 1);
   const nodes = flatten(grid);
   assert.match(text(nodes), /Anchor Modular switch Code SKU-22 HSN 8536 ₹50.00/);
   assert.equal(media[0].reference, '/media/catalogue/switch');

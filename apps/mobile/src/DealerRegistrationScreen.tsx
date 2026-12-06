@@ -10,10 +10,10 @@ export function DealerRegistrationFields({draft, change, disabled}: {
 }) {
   return <>
     <Text style={styles.label}>Firm name</Text>
-    <TextInput accessibilityLabel="Firm name" style={styles.input} value={draft.firm} maxLength={200}
+    <TextInput placeholderTextColor={trade.secondary} accessibilityLabel="Firm name" style={styles.input} value={draft.firm} maxLength={200}
       editable={!disabled} onChangeText={firm => change({...draft, firm})} />
     <Text style={styles.label}>GSTIN</Text>
-    <TextInput accessibilityLabel="GSTIN" style={styles.input} value={draft.gstin} maxLength={15}
+    <TextInput placeholderTextColor={trade.secondary} accessibilityLabel="GSTIN" style={styles.input} value={draft.gstin} maxLength={15}
       autoCapitalize="characters" autoCorrect={false} editable={!disabled}
       onChangeText={gstin => change({...draft, gstin: gstin.toUpperCase().replace(/[^A-Z0-9]/g, '')})} />
     <Text style={styles.label}>Business type</Text>

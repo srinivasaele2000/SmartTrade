@@ -1,3 +1,4 @@
+import {BrandMark} from './icons';
 import { useEffect, useRef, useState } from 'react';
 import {Button} from './Button';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -95,15 +96,16 @@ export default function AuthScreen({ api, done }: { api: ApiClient; done: (profi
     cancel={() => {setCreating(false); setError('');}} />;
   return <View style={s.screen}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, {paddingBottom: bottom + 16}]}>
     <View style={s.card}>
+    <View style={s.brandMark}><BrandMark size={26} color={trade.accent} /></View>
     <Text style={s.kicker}>{dealerSignup || registered === 'BUSINESS' ? 'DEALER ONBOARDING · STEP 1 OF 3' : 'YOUR SMARTTRADE ACCOUNT'}</Text>
     <Text accessibilityRole="header" style={s.title}>{creating && isWorkforce(type) ? workforce[type].title + ' registration' : creating ? 'Join SmartTrade' : 'Welcome back'}</Text>
       {creating && <Button variant="tertiary" title="Change account type" disabled={busy} onPress={() => {setType(undefined); setError('');}} />}
       {dealerSignup && <DealerRegistrationFields draft={dealer} change={setDealer} disabled={busy} />}
       {creating && isWorkforce(type) && <WorkforceFields role={type} draft={profileDraft} change={setProfileDraft} disabled={busy} />}
       <Text style={s.label}>Mobile number</Text>
-      <View style={s.phone}><Text style={s.prefix}>+91</Text><TextInput accessibilityLabel="Indian mobile number, country code plus 91" style={[s.input, s.phoneInput]} value={displayIndianMobile(mobile)} onChangeText={value => {setMobile(indianMobileDigits(value)); setRegistered(undefined);}} onBlur={() => setMobileTouched(true)} editable={!busy && !requested} keyboardType="phone-pad" autoComplete="tel-national" autoCorrect={false} placeholder="98765 43210" /></View>
+      <View style={s.phone}><Text style={s.prefix}>+91</Text><TextInput placeholderTextColor={trade.secondary} accessibilityLabel="Indian mobile number, country code plus 91" style={[s.input, s.phoneInput]} value={displayIndianMobile(mobile)} onChangeText={value => {setMobile(indianMobileDigits(value)); setRegistered(undefined);}} onBlur={() => setMobileTouched(true)} editable={!busy && !requested} keyboardType="phone-pad" autoComplete="tel-national" autoCorrect={false} placeholder="98765 43210" /></View>
       {mobileError && <Text accessibilityLiveRegion="polite" style={s.error}>{MOBILE_HELP}</Text>}
-      {requested && <><Text style={s.label}>Verification code</Text><TextInput accessibilityLabel="Verification code" style={s.input} value={code} onChangeText={setCode} editable={!busy} autoCorrect={false} autoCapitalize="none" maxLength={256} onSubmitEditing={() => { if (!busy) void submit(); }} /></>}
+      {requested && <><Text style={s.label}>Verification code</Text><TextInput placeholderTextColor={trade.secondary} accessibilityLabel="Verification code" style={s.input} value={code} onChangeText={setCode} editable={!busy} autoCorrect={false} autoCapitalize="none" maxLength={256} onSubmitEditing={() => { if (!busy) void submit(); }} /></>}
       {message !== '' && <Text accessibilityLiveRegion="polite" style={s.notice}>{message}</Text>}
       {error !== '' && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
       <Button variant="primary" icon={requested?'check':'send'} loading={busy} disabled={busy} onPress={submit}
@@ -120,12 +122,14 @@ const s = StyleSheet.create({
   phoneInput: {flex: 1, minWidth: 0},
   content: {padding: trade.gutter, flexGrow: 1, justifyContent: 'center'},
   kicker: {...tradeType.meta, fontWeight: '700', letterSpacing: 1},
-  title: tradeType.title,
-  card: {width: '100%', maxWidth: 400, alignSelf: 'center', backgroundColor: trade.surface,
-    padding: 16, gap: 8, borderRadius: trade.radius, borderColor: trade.border, borderWidth: 1},
+  title: {...tradeType.title, fontSize: 27, lineHeight: 34},
+  brandMark: {width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: trade.accentTint, marginBottom: 6},
+  card: {width: '100%', maxWidth: 460, alignSelf: 'center', backgroundColor: trade.surface,
+    padding: 22, gap: 12, borderRadius: 20, borderColor: trade.border, borderWidth: 1,
+    elevation: 4, shadowColor: '#000', shadowOffset: {width: 0, height: 6}, shadowOpacity: 0.28, shadowRadius: 18},
   label: tradeType.row,
-  input: {borderWidth: 1, borderColor: trade.border, paddingHorizontal: 12, paddingVertical: 7, borderRadius: trade.radius, fontSize: 13, minHeight: 40, color: trade.ink},
+  input: {borderWidth: 1, borderColor: trade.border, paddingHorizontal: 12, paddingVertical: 7, borderRadius: trade.radius, fontSize: 13, minHeight: 44, color: trade.ink, backgroundColor: trade.input},
   row: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
-  notice: {backgroundColor: '#edf7f0', padding: 8, color: '#294b3a', fontSize: 13, lineHeight: 19},
-  error: {color: '#9c2820', fontSize: 13, lineHeight: 19},
+  notice: {backgroundColor: trade.successTint, padding: 8, color: trade.ink, fontSize: 13, lineHeight: 19},
+  error: {color: trade.danger, fontSize: 13, lineHeight: 19},
 });

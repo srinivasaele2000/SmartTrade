@@ -39,22 +39,23 @@ function moduleWith(states, account = null, screen, scheme = 'light', flags = fe
   native.Platform = { OS: 'android' };
   native.StatusBar = () => null;
   native.BackHandler = { addEventListener: () => ({ remove() {} }) };
+  native.useWindowDimensions = () => ({width: 390});
   native.useColorScheme = () => scheme;
   const identity = {exports: {}};
-  const icons = Object.fromEntries(['Briefcase','Building2','Search','ShieldCheck','ShoppingBag','Store','Wrench'].map(name => [
+  const icons = Object.fromEntries(['Briefcase','Building2','Search','ShieldCheck','ShoppingBag','Store','Wrench','ArrowRight','BrandMark'].map(name => [
     name, () => React.createElement('span', {'data-icon': name}),
   ]));
   new Function('require', 'module', 'exports', identityCompiled)(name => ({
-    'react-native': native, 'react/jsx-runtime': jsx, 'lucide-react-native': icons,
+    'react-native': native, 'react/jsx-runtime': jsx, './icons': icons, './src/icons': icons,
   })[name], identity, identity.exports);
   const button = buttonModule(React, native, jsx);
   const catalogueMedia = {CatalogueImage: ({reference, gridBrand}) => gridBrand ? React.createElement('span', {'data-image': reference, 'data-brand': gridBrand}) : null, CataloguePdf: () => null};
   const cards = {exports: {}};
   new Function('require', 'module', 'exports', browseCardsCompiled)(name => ({
-    'react-native': native, 'react/jsx-runtime': jsx, 'lucide-react-native': new Proxy({}, {get: () => () => null}),
+    'react-native': native, 'react/jsx-runtime': jsx, './icons': new Proxy({}, {get: () => () => null}),
     react: React, './Button': button, './CatalogueMedia': catalogueMedia, './india': indiaModule, './trade-theme': theme,
   })[name], cards, cards.exports);
-  const imports = { './src/platform-alert': {showAlert() {}}, './src/StickyBottomBar':{StickyBottomBar:({children})=>children}, 'react-native-safe-area-context':{SafeAreaProvider:({children})=>children, SafeAreaView:native.SafeAreaView, useSafeAreaInsets:()=>({bottom:48})}, './src/Button':button,
+  const imports = { './src/icons': icons, './src/platform-alert': {showAlert() {}}, './src/StickyBottomBar':{StickyBottomBar:({children})=>children}, 'react-native-safe-area-context':{SafeAreaProvider:({children})=>children, SafeAreaView:native.SafeAreaView, useSafeAreaInsets:()=>({bottom:48})}, './src/Button':button,
     './src/RoleIdentity': identity.exports,
     './src/featureFlags': flags,
     './src/CatalogueMedia': catalogueMedia,
@@ -103,13 +104,13 @@ test('authenticated header and account dashboard identify each role and signed-o
   const states = [ready(page([])), ready(page([])), ready(page([]))];
   const render = (account, screen, scheme) => renderToStaticMarkup(React.createElement(moduleWith(states, account, screen, scheme).default));
   for (const [code, label, icon, palette] of [
-    ['PERSONAL', 'CUSTOMER', 'ShoppingBag', '#174888'],
-    ['BUSINESS', 'DEALER', 'Store', '#15543B'],
-    ['COMPANY', 'COMPANY', 'Building2', '#552780'],
-    ['SERVICE_PROVIDER', 'SERVICE PROVIDER', 'Wrench', '#7A4200'],
-    ['JOB_SEEKER', 'JOB SEEKER', 'Search', '#115952'],
-    ['EMPLOYER', 'EMPLOYER', 'Briefcase', '#37308B'],
-    ['STAFF', 'PLATFORM ADMIN', 'ShieldCheck', '#8A241B'],
+    ['PERSONAL', 'CUSTOMER', 'ShoppingBag', '#C4DAFF'],
+    ['BUSINESS', 'DEALER', 'Store', '#5EE7B2'],
+    ['COMPANY', 'COMPANY', 'Building2', '#E8D3FF'],
+    ['SERVICE_PROVIDER', 'SERVICE PROVIDER', 'Wrench', '#FFDB91'],
+    ['JOB_SEEKER', 'JOB SEEKER', 'Search', '#A9E9DE'],
+    ['EMPLOYER', 'EMPLOYER', 'Briefcase', '#D5D0FF'],
+    ['STAFF', 'PLATFORM ADMIN', 'ShieldCheck', '#FFD1CC'],
   ]) {
     const account = {...base, account_type: code, dealer_contacts_complete: true, staff_profile: code === 'STAFF' ? {state: 'ACTIVE', roles: ['PLATFORM_ADMIN']} : null};
     const html = render(account, 'account', 'light');

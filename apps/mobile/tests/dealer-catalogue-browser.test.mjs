@@ -40,12 +40,12 @@ function fixture(platform = 'android', groups = []) {
     },
   };
   const native = new Proxy({
-    StyleSheet: {create: value => value}, Platform: {OS: platform},
+    StyleSheet: {create: value => value}, useWindowDimensions: () => ({width: 390}), Platform: {OS: platform},
     BackHandler: {addEventListener(_event, callback) {hardwareBack = callback; return {remove() {}};}},
   }, {get: (value, name) => value[name] ?? name});
   const imports = {
     react, 'react-native': native, 'react/jsx-runtime': {jsx, jsxs: jsx, Fragment: 'fragment'},
-    'lucide-react-native': new Proxy({}, {get: () => 'Icon'}),
+    './icons': new Proxy({}, {get: () => 'Icon'}),
     './trade-theme': {trade: {}, tradeType: {}},
     './Button': {Button: props => jsx('Button', props)},
     './HistoryPager': {HistoryPager: () => null},
@@ -86,7 +86,7 @@ function fixture(platform = 'android', groups = []) {
         else {nodes.push(node); visit(node.props?.children);}
       }
     }
-    visit(exports.default({api, token: 'fixture', renderItems: rows => rows.map(row => jsx('Product', {name: row.name}))}));
+    visit(exports.default({api, token: 'fixture', renderItems: (rows, layout) => rows.map(row => jsx('Product', {name: row.name, layout}))}));
   }
   async function refresh() {
     render();
@@ -99,6 +99,7 @@ function fixture(platform = 'android', groups = []) {
     columnCounts: label => nodes.find(node => node.props?.accessibilityLabel === label).props.children
       .map(row => row.props.children.flat().length),
     products: () => nodes.filter(node => node.type === 'Product').map(node => node.props.name),
+    productLayouts: () => nodes.filter(node => node.type === 'Product').map(node => node.props.layout),
     back: () => hardwareBack(),
   };
 }
@@ -108,8 +109,8 @@ test('dealer landing loads choices without fetching the product catalogue', asyn
   await app.refresh();
   assert.ok(app.get('Browse ANCHOR'));
   assert.ok(app.get('Browse Switchgear'));
-  assert.deepEqual(app.columnCounts('Shop by brand'), [8]);
-  assert.deepEqual(app.columnCounts('Shop by category'), [8]);
+  assert.deepEqual(app.columnCounts('Shop by brand'), [2]);
+  assert.deepEqual(app.columnCounts('Shop by category'), [2]);
   assert.deepEqual(app.products(), []);
   assert.deepEqual(app.requests, []);
 });
@@ -177,7 +178,7 @@ test('browser Back returns from the product view without leaving the dealer home
     await app.refresh();
     const cleanup = app.effects[0]();
     assert.match(history.state.dealerCatalogue, /^smarttrade-catalogue-/);
-  assert.deepEqual(app.columnCounts('Sub-Categories'), [8]);
+  assert.deepEqual(app.columnCounts('Sub-Categories'), [2]);
     app.get('Browse Modular Switches').props.onPress();
     await app.refresh();
     app.effects[1]();
@@ -253,4 +254,21 @@ test('a single curated sub-category is displayed with its product count', async 
   app.get('Browse Modular Switches').props.onPress();
   await app.refresh();
   assert.deepEqual(app.products(), ['Anchor switch']);
+});
+
+test('switching between grid and billing views keeps the scoped product results', async () => {
+  const app = fixture();
+  await app.refresh();
+  app.get('Browse All Items').props.onPress();
+  await app.refresh();
+  const products = app.products();
+  assert.ok(products.length);
+  assert.deepEqual(app.productLayouts(), products.map(() => 'grid'));
+  app.get('Billing View').props.onPress();
+  await app.refresh();
+  assert.deepEqual(app.products(), products);
+  assert.deepEqual(app.productLayouts(), products.map(() => 'billing'));
+  app.get('Grid View').props.onPress();
+  await app.refresh();
+  assert.deepEqual(app.productLayouts(), products.map(() => 'grid'));
 });

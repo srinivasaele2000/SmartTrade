@@ -3,7 +3,7 @@ import {trade} from './trade-theme';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, AppState, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {FileText} from 'lucide-react-native';
+import {FileText} from './icons';
 import {Button} from './Button';
 import {istDateTime} from './india';
 import {fileSizeLabel, offlineDocumentTitle, type LocalFileStatus} from './local-file-model';
@@ -60,18 +60,18 @@ export default function OfflineDocumentsScreen({accountId}: {accountId: number})
   return <ScrollView contentContainerStyle={[styles.content, {paddingBottom: Math.max(20, bottom + 8)}]}>
     <Text accessibilityRole="header" style={styles.title}>Offline Documents</Text>
     {loading && <ActivityIndicator accessibilityLabel="Loading offline documents" />}
-    {loadError !== '' && <View style={styles.card}><Text accessibilityRole="alert">{loadError}</Text>
+    {loadError !== '' && <View style={styles.card}><Text style={{color: trade.ink}} accessibilityRole="alert">{loadError}</Text>
       <Button variant="tertiary" title="Try again" onPress={refresh} /></View>}
     {actionError !== '' && <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text>}
     {!loadError && (!loading || files.length > 0) && <>
       <View style={styles.summary}>
         <Text style={styles.summaryCount}>{saved.length} {saved.length === 1 ? 'document' : 'documents'} saved to your device</Text>
-        <Text>Viewable without internet · {fileSizeLabel(stored)} stored offline</Text>
+        <Text style={{color: trade.ink}}>Viewable without internet · {fileSizeLabel(stored)} stored offline</Text>
       </View>
       {files.length === 0 && <View style={styles.card}>
         <FileText size={32} color="#24734f" accessible={false} />
         <Text style={styles.heading}>No offline documents saved yet</Text>
-        <Text>Save an invoice from Orders or open a product catalogue PDF to keep a copy here. For older invoice copies, open the original order once while online.</Text>
+        <Text style={{color: trade.ink}}>Save an invoice from Orders or open a product catalogue PDF to keep a copy here. For older invoice copies, open the original order once while online.</Text>
       </View>}
       {files.map(file => <View key={file.id} style={styles.card}>
         <View style={styles.row}>
@@ -79,7 +79,7 @@ export default function OfflineDocumentsScreen({accountId}: {accountId: number})
           <Text style={styles.tag}>{file.category === 'invoice' ? 'Invoice PDF' : 'Catalogue PDF'}</Text>
         </View>
         <Text style={styles.heading}>{offlineDocumentTitle(file)}</Text>
-        <Text>{file.exists ? fileSizeLabel(file.size) : 'File missing'} · Saved {istDateTime(file.createdAt)}</Text>
+        <Text style={{color: trade.ink}}>{file.exists ? fileSizeLabel(file.size) : 'File missing'} · Saved {istDateTime(file.createdAt)}</Text>
         <View style={styles.row}>
           <Button variant="primary" icon="view" title="Open" accessibilityLabel={`Open ${offlineDocumentTitle(file)}`}
             disabled={busy || !file.exists} onPress={() => open(file)} />
@@ -95,9 +95,9 @@ const styles = StyleSheet.create({
   content: {padding: trade.gutter, gap: 8}, title: {fontSize: 17, color: trade.ink, fontWeight: '800'},
   heading: {fontSize: 17, color: trade.ink, fontWeight: '800'},
   card: {backgroundColor: trade.surface, borderRadius: 14, borderWidth: 1, borderColor: trade.border, padding: trade.gutter, gap: 8},
-  summary: {padding: trade.gutter, gap: 6, borderRadius: 14, backgroundColor: '#e0f3e7'},
+  summary: {padding: trade.gutter, gap: 6, borderRadius: 14, backgroundColor: trade.successTint},
   summaryCount: {fontSize: 13, color: trade.accent, fontWeight: '800'},
   row: {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8},
-  tag: {backgroundColor: '#edf2ef', color: trade.heading, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10},
-  error: {color: '#9c2820'},
+  tag: {backgroundColor: trade.input, color: trade.heading, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10},
+  error: {color: trade.danger},
 });

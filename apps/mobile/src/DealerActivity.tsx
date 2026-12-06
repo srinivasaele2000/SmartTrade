@@ -54,9 +54,9 @@ export function DealerActivity({api, token, revision, onExpired, onOpenOrders}: 
 }
 
 const styles = StyleSheet.create({
-  banner: {backgroundColor: '#14553e', borderRadius: 16, padding: 16, gap: 10},
+  banner: {backgroundColor: "#264231", borderRadius: 16, padding: 16, gap: 10},
   heading: {color: '#fff', fontSize: 20, fontWeight: '800'},
-  copy: {color: '#e0f3e7', lineHeight: 20},
+  copy: {color: "#F8FAFC", lineHeight: 20},
   chips: {flexDirection: 'row', flexWrap: 'wrap', gap: 7},
-  chip: {color: '#17392d', fontWeight: '700', backgroundColor: '#e6f4eb', borderRadius: 14, paddingHorizontal: 9, paddingVertical: 5},
+  chip: {color: "#F8FAFC", fontWeight: '700', backgroundColor: "#123128", borderRadius: 14, paddingHorizontal: 9, paddingVertical: 5},
 });

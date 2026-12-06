@@ -67,9 +67,9 @@ export default function NearbyDealersScreen({api, token, item, brand, category, 
       <Button variant="tertiary" title="Back to nearby dealers" onPress={() => setBranch(undefined)} />
       <Text style={styles.title}>{branch.business_name} · {branch.branch_name}</Text>
       {branchItems.state.status === 'loading' && <ActivityIndicator />}
-      {branchItems.state.status === 'error' && <><Text accessibilityRole="alert">{branchItems.state.message}</Text>
+      {branchItems.state.status === 'error' && <><Text style={{color: trade.ink}} accessibilityRole="alert">{branchItems.state.message}</Text>
         <Button variant="secondary" title="Retry branch catalogue" onPress={branchItems.retry} /></>}
-      {branchItems.state.data?.results.length === 0 && <Text>No available catalogue listings at this branch.</Text>}
+      {branchItems.state.data?.results.length === 0 && <Text style={{color: trade.ink}}>No available catalogue listings at this branch.</Text>}
       {branchItems.state.data?.results.map(offer => <View key={offer.listing} style={styles.card}>
         <Text style={styles.title}>{offer.name}{offer.sku ? ` · ${offer.sku}` : ''}</Text>
         <Text style={styles.body}>{inr(offer.selling_price)} · {offer.stock_status === 'IN_STOCK' ? 'In stock' : 'Ask for availability'}</Text>
@@ -86,17 +86,17 @@ export default function NearbyDealersScreen({api, token, item, brand, category, 
           <Button variant="secondary" title="Use current GPS location" loading={location.busy} onPress={() => {
             void location.gps().then(ok => {if (ok) {setPage(1); setChanging(false);}});
           }} />
-          <TextInput style={styles.input} accessibilityLabel="City, area or PIN code" placeholder="City, area or PIN code" value={area} maxLength={120} onChangeText={setArea} />
+          <TextInput placeholderTextColor={trade.secondary} style={styles.input} accessibilityLabel="City, area or PIN code" placeholder="City, area or PIN code" value={area} maxLength={120} onChangeText={setArea} />
           <Button variant="secondary" title="Use this location" disabled={location.busy} onPress={() => {if (location.manual(area)) {setPage(1); setChanging(false);}}} />
           <ScrollView horizontal contentContainerStyle={styles.pills}>{['Hyderabad', 'Gachibowli', 'Madhapur', 'Secunderabad'].map(value =>
             <Button key={value} variant="navigation" title={value} disabled={location.busy} onPress={() => {location.manual(value); setPage(1); setChanging(false);}} />)}</ScrollView>
         </>}
-        {!!location.error && <Text accessibilityRole="alert">{location.error}</Text>}
+        {!!location.error && <Text style={{color: trade.ink}} accessibilityRole="alert">{location.error}</Text>}
       </View>
       {selected?.filters.lat && <ScrollView horizontal contentContainerStyle={styles.pills}>{['5', '10', '25', '50', '200'].map(value =>
         <Button key={value} variant="navigation" title={`${value} km`} selected={radius === value} onPress={() => {setRadius(value); setPage(1);}} />)}</ScrollView>}
       {!item && <>
-        <TextInput style={styles.input} accessibilityLabel="Search nearby dealers" placeholder="Search dealers, brands or items" maxLength={120}
+        <TextInput placeholderTextColor={trade.secondary} style={styles.input} accessibilityLabel="Search nearby dealers" placeholder="Search dealers, brands or items" maxLength={120}
           value={search} onChangeText={setSearch} onSubmitEditing={submitSearch} />
         <Button variant="secondary" title="Search nearby dealers" onPress={submitSearch} />
         {!!(search || filters.q || filters.brand_id || filters.category_id) && <Button variant="tertiary"
@@ -112,10 +112,10 @@ export default function NearbyDealersScreen({api, token, item, brand, category, 
           </ScrollView>)}
       </>}
       {selected && results.state.status === 'loading' && <ActivityIndicator accessibilityLabel="Finding nearby dealers" />}
-      {results.state.status === 'error' && <View style={styles.card}><Text accessibilityRole="alert">{results.state.message}</Text><Button variant="secondary" title="Retry" onPress={results.retry} /></View>}
+      {results.state.status === 'error' && <View style={styles.card}><Text style={{color: trade.ink}} accessibilityRole="alert">{results.state.message}</Text><Button variant="secondary" title="Retry" onPress={results.retry} /></View>}
       {data && <>
         <Text accessibilityRole="header" style={styles.title}>{item ? `Available at ${data.count} nearby verified dealer branches` : `${data.count} nearby verified dealer branches`}</Text>
-        {data.count === 0 && <View style={styles.card}><Text>{selected?.filters.lat ? `No matching verified dealers within ${radius} km.` : 'No matching verified dealers in this area.'}</Text>
+        {data.count === 0 && <View style={styles.card}><Text style={{color: trade.ink}}>{selected?.filters.lat ? `No matching verified dealers within ${radius} km.` : 'No matching verified dealers in this area.'}</Text>
           {selected?.filters.lat && Number(radius) < 25 && <Button variant="secondary" title="Expand to 25 km" onPress={() => {setRadius('25'); setPage(1);}} />}</View>}
         {data.results.map(dealer => <View key={dealer.id} style={styles.card}>
           <Text style={styles.title}>{dealer.business_name} · Verified</Text>

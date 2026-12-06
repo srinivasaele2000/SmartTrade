@@ -21,7 +21,7 @@ function render(state) {
     react: React, 'react/jsx-runtime': jsx,
     'react-native': {ActivityIndicator: host, Text: host, View: host, ScrollView: host, StyleSheet: {create: value => value}},
     'react-native-safe-area-context': {useSafeAreaInsets: () => ({bottom: 24})},
-    'expo-image': {Image: host}, 'lucide-react-native': {FileText: host, ImageIcon: host},
+    'expo-image': {Image: host}, './icons': {FileText: host, ImageIcon: host},
     './Button': {Button: props => React.createElement('button', {disabled: props.disabled}, props.title)},
     './DealerWorkerContactsScreen': {onboardingStyles: {}}, './dealer-onboarding': onboarding,
     './india': india, './local-files': {}, './open-local-pdf': {},

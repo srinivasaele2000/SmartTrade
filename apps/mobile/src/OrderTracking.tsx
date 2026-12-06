@@ -43,13 +43,13 @@ export function OrderTracking({order}: {order: Order}) {
 }
 
 const styles = StyleSheet.create({
-  section: {padding: 14, borderRadius: 12, backgroundColor: '#f3f7f4'},
+  section: {padding: 14, borderRadius: 12, backgroundColor: "#E2E8F0"},
   header: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 14},
-  heading: {fontSize: 17, fontWeight: '800', color: '#17392d'},
-  pill: {color: '#14553e', backgroundColor: '#dcefe3', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, fontWeight: '700'},
-  stopped: {color: '#8a241b', backgroundColor: '#fce7e4'},
+  heading: {fontSize: 17, fontWeight: '800', color: "#0F172A"},
+  pill: {color: "#92400E", backgroundColor: "#E2E8F0", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, fontWeight: '700'},
+  stopped: {color: "#991B1B", backgroundColor: "#421F2A"},
   step: {flexDirection: 'row', gap: 10, minHeight: 44}, rail: {alignItems: 'center', width: 16},
-  dot: {width: 12, height: 12, marginTop: 3, borderRadius: 6, backgroundColor: '#c9d7ce'},
-  line: {width: 2, flex: 1, backgroundColor: '#c9d7ce'}, reached: {backgroundColor: '#24734f'},
-  detail: {flex: 1, paddingBottom: 9}, stepTitle: {fontWeight: '700', color: '#17392d'}, pending: {color: '#52675c'},
+  dot: {width: 12, height: 12, marginTop: 3, borderRadius: 6, backgroundColor: "#E2E8F0"},
+  line: {width: 2, flex: 1, backgroundColor: "#E2E8F0"}, reached: {backgroundColor: "#047857"},
+  detail: {flex: 1, paddingBottom: 9}, stepTitle: {fontWeight: '700', color: "#0F172A"}, pending: {color: "#475569"},
 });

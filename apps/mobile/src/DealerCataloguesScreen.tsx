@@ -2,7 +2,7 @@ import {useCallback, useState} from 'react';
 import {ActivityIndicator, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
-import {FileText, ImageIcon} from 'lucide-react-native';
+import {FileText, ImageIcon} from './icons';
 import {Button} from './Button';
 import {onboardingStyles as s} from './DealerWorkerContactsScreen';
 import {type ApiClient} from './api';
@@ -80,9 +80,9 @@ export default function DealerCataloguesScreen({api, token, type}: {api: ApiClie
 
 const styles = StyleSheet.create({
   summary: {flexDirection: 'row', alignItems: 'center', gap: 10},
-  icon: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: '#edf2ef', borderRadius: 8},
+  icon: {width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: "#E2E8F0", borderRadius: 8},
   details: {flex: 1, minWidth: 0, gap: 3},
-  metadata: {fontSize: 12, lineHeight: 16, color: '#52675c'},
+  metadata: {fontSize: 12, lineHeight: 16, color: "#475569"},
   action: {alignSelf: 'flex-end', maxWidth: '100%'},
-  preview: {width: '100%', height: 180, backgroundColor: '#edf2ef', borderRadius: 8},
+  preview: {width: '100%', height: 180, backgroundColor: "#E2E8F0", borderRadius: 8},
 });

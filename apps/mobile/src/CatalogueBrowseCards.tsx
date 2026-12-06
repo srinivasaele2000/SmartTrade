@@ -1,6 +1,6 @@
 import {type ReactNode} from 'react';
-import {Pressable, StyleSheet, Text, View} from 'react-native';
-import {Cable, LayoutGrid, Lightbulb, Package, Pipette, ToggleLeft, Waves} from 'lucide-react-native';
+import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {Cable, LayoutGrid, Lightbulb, Package, Pipette, ToggleLeft, Waves} from './icons';
 import type {Product} from './api';
 import {Button} from './Button';
 import type {Availability} from './catalogue-browse';
@@ -21,10 +21,14 @@ export function CategoryTile({name, all = false, selected, onPress}: {
   </Pressable>;
 }
 
+export function catalogueColumns(width: number) {
+  return width >= 1440 ? 5 : width >= 1040 ? 4 : width >= 640 ? 3 : 2;
+}
+
 export function CatalogueGrid<T extends {id: number | string}>({items, render, label}: {
   items: T[]; label?: string; render: (item: T) => ReactNode;
 }) {
-  const columns = 8;
+  const columns = catalogueColumns(useWindowDimensions().width);
   return <View accessibilityLabel={label} style={styles.grid}>
     {Array.from({length: Math.ceil(items.length / columns)}, (_, row) => {
       const cells = items.slice(row * columns, (row + 1) * columns);
@@ -43,16 +47,30 @@ export function ProductGridCard({name, brand, code, hsn, pack, price, apiBase, i
   return <View style={styles.card}>
     <View style={styles.stage}>
       <CatalogueImage apiBase={apiBase} reference={image} name={name} gridBrand={brand} />
-      {!!badge && <Text accessibilityLabel={badge} numberOfLines={1} style={styles.badge}>{badge}</Text>}
+      {!!badge && <Text accessibilityLabel={badge} numberOfLines={1} style={[styles.badge, /^In stock\b/i.test(badge) && styles.stockBadge]}>{badge}</Text>}
     </View>
     <View style={styles.details}>
       <Text numberOfLines={1} style={styles.brand}>{brand}</Text>
       <Text accessibilityRole="header" accessibilityLabel={name} numberOfLines={2} style={styles.productName}>{name}</Text>
       <Text numberOfLines={1} style={styles.code}>Code {code}</Text>
       <Text numberOfLines={1} style={styles.meta}>{[hsn && 'HSN ' + hsn, pack && 'Pack ' + pack].filter(Boolean).join(' · ') || ' '}</Text>
-      <Text style={styles.price}>{price}</Text>
-      <View style={styles.actions}>{children}</View>
+      <View style={styles.footer}><Text style={styles.price}>{price}</Text>
+        <View style={styles.actions}>{children}</View></View>
     </View>
+  </View>;
+}
+
+export function ProductBillingRow({name, brand, code, hsn, badge, price, apiBase, image, children}: Parameters<typeof ProductGridCard>[0]) {
+  return <View style={styles.billingRow}>
+    <View style={styles.billingIdentity}>
+      <View style={styles.billingThumbnail}><CatalogueImage apiBase={apiBase} reference={image} name={name} gridBrand={brand} /></View>
+      <View style={styles.billingDetails}>
+        <Text accessibilityRole="header" numberOfLines={2} style={styles.billingName}>{name}</Text>
+        <Text style={styles.meta}>{['Code ' + code, hsn && 'HSN ' + hsn].filter(Boolean).join(' · ')}</Text>
+        <Text numberOfLines={1} style={styles.meta}>{[brand, badge].filter(Boolean).join(' · ')}</Text>
+      </View>
+    </View>
+    <View style={styles.billingActions}><Text style={styles.price}>{price}</Text>{children}</View>
   </View>;
 }
 
@@ -71,29 +89,37 @@ export function ProductBrowseCard({product, apiBase, availability, onOpen}: {
       product.catalogue_pdf_url && 'PDF available',
       product.catalogue_price !== null && 'GST not specified',
     ].filter(Boolean).join(' · ')}</Text>
-    <Button variant="tertiary" gridIconOnly icon="view" title="View Details" accessibilityLabel={`View details for ${product.name}`} onPress={onOpen} />
+    <Button variant="secondary" icon="view" title="View Details" accessibilityLabel={`View details for ${product.name}`} onPress={onOpen} />
   </ProductGridCard>;
 }
 
 const styles = StyleSheet.create({
+  billingRow: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 74, padding: 8, borderWidth: 1, borderColor: trade.border, backgroundColor: trade.surface},
+  billingIdentity: {flex: 1, minWidth: 185, flexDirection: 'row', alignItems: 'center', gap: 8},
+  billingThumbnail: {width: 48, height: 48, borderRadius: 6, overflow: 'hidden', backgroundColor: trade.imageStage},
+  billingDetails: {flex: 1, gap: 2},
+  billingName: {fontSize: 14, fontWeight: '700', color: trade.ink},
+  billingActions: {marginLeft: 'auto', alignItems: 'flex-end', flexDirection: 'row', flexWrap: 'wrap', gap: 8},
   tile: {flexDirection: 'row', alignItems: 'center', minHeight: 28, gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: trade.border, backgroundColor: trade.surface},
   tileSelected: {borderColor: trade.accent, backgroundColor: trade.accentTint}, pressed: {opacity: 0.76},
   tileTitle: {fontWeight: '600', fontSize: 12, color: trade.heading},
-  grid: {gap: 6, width: '100%'},
-  gridRow: {flexDirection: 'row', alignItems: 'stretch', gap: 3},
+  grid: {gap: 12, width: '100%'},
+  gridRow: {flexDirection: 'row', alignItems: 'stretch', gap: 12},
   cell: {flex: 1, minWidth: 0},
-  card: {flex: 1, backgroundColor: '#ffffff', borderRadius: 7, borderWidth: 1, borderColor: '#e2e8f0',
-    elevation: 1, shadowColor: '#0f172a', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: {width: 0, height: 2}},
-  stage: {aspectRatio: 4 / 3, overflow: 'hidden', borderTopLeftRadius: 6, borderTopRightRadius: 6,
-    backgroundColor: '#f8fafc', borderBottomWidth: 1, borderColor: '#e2e8f0'},
-  badge: {position: 'absolute', top: 1, left: 1, maxWidth: '95%', paddingHorizontal: 1, paddingVertical: 1,
-    borderRadius: 12, backgroundColor: '#ecfdf5', color: '#14532d', fontSize: 8, fontWeight: '700'},
-  details: {flex: 1, minWidth: 0, padding: 2, gap: 2},
-  brand: {color: '#475569', textTransform: 'uppercase', fontSize: 9, fontWeight: '700'},
-  productName: {minHeight: 28, lineHeight: 14, fontSize: 11, fontWeight: '600', color: '#0f172a'},
-  code: {alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: '#f1f5f9', color: '#334155',
-    borderRadius: 5, paddingHorizontal: 1, paddingVertical: 1, fontSize: 9, fontVariant: ['tabular-nums']},
-  meta: {...tradeType.meta, fontSize: 9, lineHeight: 12},
-  price: {...tradeType.price, color: '#14532d', fontSize: 10, lineHeight: 13},
-  actions: {marginTop: 'auto', paddingTop: 2, gap: 2},
+  card: {flex: 1, padding: 10, backgroundColor: trade.surface, borderRadius: 16, borderWidth: 1, borderColor: trade.border,
+    elevation: 3, shadowColor: '#000', shadowOpacity: 0.22, shadowRadius: 10, shadowOffset: {width: 0, height: 4}},
+  stage: {aspectRatio: 4 / 3, overflow: 'hidden', borderRadius: 10, backgroundColor: trade.imageStage},
+  badge: {position: 'absolute', top: 6, left: 6, maxWidth: '90%', paddingHorizontal: 6, paddingVertical: 3,
+    borderRadius: 12, backgroundColor: trade.chrome, color: trade.onChrome, fontSize: 10, fontWeight: '700'},
+  stockBadge: {backgroundColor: trade.successTint, color: trade.success},
+  details: {flex: 1, minWidth: 0, paddingTop: 9, gap: 4},
+  brand: {color: trade.accent, textTransform: 'uppercase', letterSpacing: 1, fontSize: 10, fontWeight: '800'},
+  productName: {minHeight: 36, lineHeight: 18, fontSize: 13, fontWeight: '700', color: trade.ink},
+  code: {alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: trade.input, color: trade.secondary,
+    borderRadius: 5, paddingHorizontal: 5, paddingVertical: 2, fontSize: 11, fontVariant: ['tabular-nums']},
+  meta: tradeType.meta,
+  price: {...tradeType.price, color: trade.accent, paddingVertical: 4},
+  footer: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap',
+    gap: 5, marginTop: 'auto', paddingTop: 8},
+  actions: {flexShrink: 1, maxWidth: '100%', gap: 4},
 });

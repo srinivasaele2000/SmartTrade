@@ -1,3 +1,4 @@
+import {Check} from './icons';
 import {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -61,7 +62,7 @@ export default function DemoRoleSwitcher({api, configured, onSwitch}: {
                   <RoleBadge role={persona.role} />
                   <Text style={styles.name}>{persona.name}</Text><Text style={styles.body}>{persona.mobile}</Text>
                 </View>
-                {pending === persona.role ? <ActivityIndicator /> : active && <Text style={styles.current}>✓ Current</Text>}
+                {pending === persona.role ? <ActivityIndicator /> : active && <View style={{flexDirection: 'row', alignItems: 'center', gap: 4}}><Check size={15} color="#92400E" /><Text style={styles.current}>Current</Text></View>}
               </Pressable>;
             })}
           </ScrollView>
@@ -75,9 +76,9 @@ export default function DemoRoleSwitcher({api, configured, onSwitch}: {
 
 const styles = StyleSheet.create({
   overlay: {flex: 1, justifyContent: 'flex-end', backgroundColor: '#0008'},
-  sheet: {maxHeight: '88%', paddingTop: 20, gap: 10, backgroundColor: '#fff', borderTopLeftRadius: 22, borderTopRightRadius: 22},
-  title: {fontSize: 23, fontWeight: '800', color: '#17392d'}, body: {color: '#52675c', lineHeight: 20},
-  list: {gap: 8}, row: {flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: '#dce7e0', padding: 10},
-  identity: {flex: 1, gap: 3}, name: {fontWeight: '700', color: '#17392d'},
-  active: {backgroundColor: '#edf7f0', borderColor: '#24734f'}, current: {color: '#14553e', fontWeight: '700'}, error: {color: '#9c2820'},
+  sheet: {maxHeight: '88%', paddingTop: 20, gap: 10, backgroundColor: "#FFFFFF", borderTopLeftRadius: 22, borderTopRightRadius: 22},
+  title: {fontSize: 23, fontWeight: '800', color: "#0F172A"}, body: {color: "#475569", lineHeight: 20},
+  list: {gap: 8}, row: {flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 12, borderWidth: 1, borderColor: "rgba(148, 163, 184, 0.20)", padding: 10},
+  identity: {flex: 1, gap: 3}, name: {fontWeight: '700', color: "#0F172A"},
+  active: {backgroundColor: "#123128", borderColor: "rgba(148, 163, 184, 0.20)"}, current: {color: "#92400E", fontWeight: '700'}, error: {color: "#991B1B"},
 });

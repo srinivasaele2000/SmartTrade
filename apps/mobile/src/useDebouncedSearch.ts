@@ -17,5 +17,10 @@ export function useDebouncedSearch() {
     if (!value.trim()) setQuery('');
   }
 
-  return {text, query, pending, change, submit: () => setQuery(normalized)};
+  function commit(value: string) {
+    setText(value);
+    setQuery(value.trim().replace(/\s+/g, ' '));
+  }
+
+  return {text, query, pending, change, commit, submit: () => setQuery(normalized)};
 }

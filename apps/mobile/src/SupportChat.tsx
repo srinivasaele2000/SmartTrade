@@ -191,7 +191,7 @@ export default function SupportChat({api, token}: {api: ApiClient; token: string
       {!!error && <View style={s.actions}><Text accessibilityRole="alert" style={[s.body, s.error]}>{error}</Text>
         <Button variant="tertiary" title="Retry loading" onPress={() => {setError(''); refresh(value => value + 1);}} /></View>}
       {file && <Button variant="tertiary" title={`${file.name} · Remove`} disabled={busy} onPress={() => setFile(undefined)} />}
-      <TextInput style={s.input} accessibilityLabel="Message" placeholder="Write a message…" multiline maxLength={4000}
+      <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel="Message" placeholder="Write a message…" multiline maxLength={4000}
         value={body} editable={!busy} onChangeText={setBody} />
       <View style={s.actions}>
         <Button variant="secondary" compact title="Photo" disabled={busy} onPress={() => void pick('photo')} />
@@ -204,13 +204,13 @@ export default function SupportChat({api, token}: {api: ApiClient; token: string
 }
 
 const s = StyleSheet.create({
-  screen: {flex: 1}, timeline: {padding: trade.gutter, gap: 8},
+  screen: {flex: 1}, timeline: {padding: trade.gutter, gap: 10, maxWidth: 860, width: '100%', alignSelf: 'center'},
   bubble: {alignSelf: 'flex-start', maxWidth: '88%', borderRadius: 12, backgroundColor: trade.surface,
     borderColor: trade.border, borderWidth: 1, padding: 10, gap: 4},
-  mine: {alignSelf: 'flex-end', backgroundColor: '#e6f4ed'},
+  mine: {alignSelf: 'flex-end', backgroundColor: trade.successTint},
   body: {color: trade.ink, fontSize: 14}, meta: {color: trade.secondary, fontSize: 12},
   image: {width: 200, height: 150, maxWidth: '100%'},
-  input: {color: trade.ink, minHeight: 44, maxHeight: 110, borderWidth: 1, borderColor: trade.border, borderRadius: 8, padding: 8},
+  input: {color: trade.ink, backgroundColor: trade.input, minHeight: 44, maxHeight: 110, borderWidth: 1, borderColor: trade.border, borderRadius: 8, padding: 8},
   actions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 4},
-  error: {flex: 1, color: '#9c2820'},
+  error: {flex: 1, color: trade.danger},
 });

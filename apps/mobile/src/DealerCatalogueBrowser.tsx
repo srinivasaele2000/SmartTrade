@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
-import {Boxes, Cable, Lightbulb, Plug, Store, Wrench} from 'lucide-react-native';
+import {ArrowRight, Search, Boxes, Cable, Lightbulb, Plug, Store, Wrench} from './icons';
 import type {ApiClient, Brand} from './api';
 import {Button} from './Button';
 import {CatalogueGrid} from './CatalogueBrowseCards';
@@ -36,9 +36,9 @@ function ChoiceCard({api, token, kind, choice, onPress}: {
   const Icon = kind === 'brand' ? Store : categoryIcon(choice.name);
   return <Pressable accessibilityRole="button" accessibilityLabel={`Browse ${choice.name}`}
     onPress={onPress} style={({pressed}) => [styles.card, pressed && styles.pressed]}>
-    <View style={styles.badge}>{kind === 'brand'
+    <View style={styles.cardTop}><View style={styles.badge}>{kind === 'brand'
       ? <Text style={styles.initials}>{choice.name.replace(/[^a-z0-9 ]/gi, '').split(/\s+/).filter(Boolean).slice(0, 2).map(word => word[0]).join('').toUpperCase()}</Text>
-      : <Icon size={14} color="#166534" />}</View>
+      : <Icon size={14} color={trade.accent} />}</View><ArrowRight size={16} color={trade.secondary} /></View>
     <Text numberOfLines={2} style={styles.choiceTitle}>{choice.name}</Text>
     {count.state.status === 'ready' ? <Text style={styles.count} numberOfLines={1}>{count.state.data}</Text>
       : count.state.status === 'error' ? <Text style={styles.count} numberOfLines={1}>—</Text>
@@ -46,10 +46,12 @@ function ChoiceCard({api, token, kind, choice, onPress}: {
   </Pressable>;
 }
 
-export default function DealerCatalogueBrowser({api, token, renderItems}: {
-  api: ApiClient; token: string; renderItems: (items: CatalogueItem[]) => ReactNode;
+export default function DealerCatalogueBrowser({api, token, renderItems, active = true, searchRequest, onSearchHandled}: {
+  api: ApiClient; token: string; renderItems: (items: CatalogueItem[], layout: 'billing' | 'grid') => ReactNode;
+  active?: boolean; searchRequest?: {text: string}; onSearchHandled?: () => void;
 }) {
   const search = useDebouncedSearch();
+  const [layout, setLayout] = useState<'grid' | 'billing'>('grid');
   const [brand, setBrand] = useState<Choice>();
   const [category, setCategory] = useState<Choice>();
   const [browseAll, setBrowseAll] = useState(false);
@@ -87,7 +89,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
   backRef.current = stepBack;
   const depth = inResults ? (hasHierarchy && showProducts ? 2 : 1) : 0;
   useEffect(() => {
-    if (!inResults) return;
+    if (!active || !inResults) return;
     if (Platform.OS !== 'web') {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {backRef.current(); return true;});
       return () => subscription.remove();
@@ -101,12 +103,19 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
       const state = window.history.state;
       if (state?.dealerCatalogue === marker.current) window.history.go(-state.catalogueDepth);
     };
-  }, [inResults, marker]);
+  }, [active, inResults, marker]);
   useEffect(() => {
-    if (Platform.OS === 'web' && depth === 2 && window.history.state?.catalogueDepth !== 2) {
+    if (active && Platform.OS === 'web' && depth === 2 && window.history.state?.catalogueDepth !== 2) {
       window.history.pushState({...window.history.state, dealerCatalogue: marker.current, catalogueDepth: 2}, '');
     }
-  }, [depth, marker]);
+  }, [active, depth, marker]);
+  useEffect(() => {
+    if (!active || !searchRequest) return;
+    reset();
+    search.commit(searchRequest.text);
+    onSearchHandled?.();
+  }, [active, searchRequest, onSearchHandled]);
+
   const back = () => {
     if (Platform.OS === 'web' && window.history.state?.dealerCatalogue === marker.current) window.history.back();
     else stepBack();
@@ -133,26 +142,27 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
   const heading = [brand?.name, category?.name, groups.find(group => group.id === series)?.name].filter(Boolean).join(' · ') || (search.text.trim() ? 'Search results' : 'All catalog items');
 
   return <View style={styles.container}>
-    {inResults && <View style={styles.heading}>
+    {inResults && <View style={[styles.heading, styles.resultHeading]}>
       <Button variant="tertiary" icon="back" title={depth === 2 ? `Back to ${root?.choice.name} Sub-Categories` : 'Back to Brands & Categories'} onPress={back} />
+      <Text style={tradeType.meta}>{['Catalog', root?.choice.name, series && groups.find(group => group.id === series)?.name].filter(Boolean).join(' › ')}</Text>
       <Text accessibilityRole="header" style={tradeType.title}>{heading}</Text>
       {showGrid && !search.pending && products.state.status === 'ready' && <Text style={tradeType.meta} accessibilityLiveRegion="polite">
         {products.state.data.count} matching items
       </Text>}
     </View>}
-    {!showSubCategories && !waitingForFacets && <View style={styles.search}>
-      <TextInput accessibilityLabel="Search catalogue items" placeholder={series ? 'Search this sub-category' : brand ? 'Search this brand by name, code or HSN' : category ? 'Search this category' : 'Search all items by name, code, HSN or brand'}
+    {!showSubCategories && !waitingForFacets && <View style={styles.search}><Search size={18} color={trade.accent} />
+      <TextInput placeholderTextColor={trade.secondary} accessibilityLabel="Search catalogue items" placeholder={series ? 'Search this sub-category' : brand ? 'Search this brand by name, code or HSN' : category ? 'Search this category' : 'Search all items by name, code, HSN or brand'}
         style={styles.input} value={search.text} onChangeText={search.change}
         autoCorrect={false} returnKeyType="search" onSubmitEditing={search.submit} />
-      {!!search.text && <Button variant="tertiary" compact title="×" accessibilityLabel="Clear item search" onPress={() => search.change('')} />}
+      {!!search.text && <Button variant="tertiary" compact icon="close" gridIconOnly title="×" accessibilityLabel="Clear item search" onPress={() => search.change('')} />}
       <Button variant="primary" compact title="Search" onPress={search.submit} />
     </View>}
     {!inResults ? <>
       <View style={styles.heading}><Text accessibilityRole="header" style={tradeType.section}>Shop by brand</Text>
         <Button variant="secondary" compact title="Browse All Items" onPress={() => setBrowseAll(true)} /></View>
       {brands.state.status === 'loading' && <ActivityIndicator accessibilityLabel="Loading brands" />}
-      {brands.state.status === 'error' && <><Text>{brands.state.message}</Text><Button variant="secondary" title="Retry brands" onPress={brands.retry} /></>}
-      {brands.state.status === 'ready' && !brandChoices.length && <Text>No priced catalogue brands are available yet.</Text>}
+      {brands.state.status === 'error' && <><Text style={{color: trade.ink}}>{brands.state.message}</Text><Button variant="secondary" title="Retry brands" onPress={brands.retry} /></>}
+      {brands.state.status === 'ready' && !brandChoices.length && <Text style={{color: trade.ink}}>No priced catalogue brands are available yet.</Text>}
       <CatalogueGrid label="Shop by brand" items={brandChoices} render={value => {
         const choice = {...value, id: String(value.id)};
         return <ChoiceCard api={api} token={token} kind="brand" choice={choice} onPress={() => selectRoot('brand', choice)} />;
@@ -160,7 +170,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
       <HistoryPager {...brands} />
       <Text accessibilityRole="header" style={tradeType.section}>Shop by category</Text>
       {categories.state.status === 'loading' && <ActivityIndicator accessibilityLabel="Loading categories" />}
-      {categories.state.status === 'error' && <><Text>{categories.state.message}</Text><Button variant="secondary" title="Retry categories" onPress={categories.retry} /></>}
+      {categories.state.status === 'error' && <><Text style={{color: trade.ink}}>{categories.state.message}</Text><Button variant="secondary" title="Retry categories" onPress={categories.retry} /></>}
       <CatalogueGrid label="Shop by category" items={[
         ...categoryChoices,
         ...(categories.state.status === 'ready' && categories.state.data.has_uncategorized
@@ -171,7 +181,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
       }} />
       <HistoryPager {...categories} />
     </> : waitingForFacets ? (facets.state.status === 'error'
-      ? <><Text accessibilityRole="alert">{facets.state.message}</Text><Button variant="secondary" title="Retry sub-categories" onPress={facets.retry} /></>
+      ? <><Text style={{color: trade.ink}} accessibilityRole="alert">{facets.state.message}</Text><Button variant="secondary" title="Retry sub-categories" onPress={facets.retry} /></>
       : <ActivityIndicator accessibilityLabel="Loading sub-categories" />)
     : showSubCategories && facets.state.status === 'ready' ? <>
       <Text accessibilityRole="header" style={tradeType.section}>Sub-Categories</Text>
@@ -184,7 +194,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
         return <Pressable key={group.id} accessibilityRole="button" accessibilityLabel={`Browse ${label}`}
           style={({pressed}) => [styles.card, pressed && styles.pressed]}
           onPress={() => {setSeries(group.id); setShowProducts(true);}}>
-          <View style={styles.badge}><Icon size={14} color="#166534" /></View>
+          <View style={styles.cardTop}><View style={styles.badge}><Icon size={16} color={trade.accent} /></View><ArrowRight size={16} color={trade.secondary} /></View>
           <Text numberOfLines={2} style={styles.choiceTitle}>{label}</Text><Text numberOfLines={1} style={styles.count}>{group.count}</Text>
         </Pressable>;
       }} />
@@ -192,8 +202,8 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
       {brands.state.status === 'error' && <Button variant="secondary" title="Retry brands" onPress={brands.retry} />}
       {categories.state.status === 'error' && <Button variant="secondary" title="Retry categories" onPress={categories.retry} />}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
-        {root?.kind !== 'category' && <Button variant="navigation" compact title="All categories" selected={!category} onPress={() => setCategory(undefined)} />}
-        {root?.kind !== 'category' && categoryChoices.map(value => <Button key={value.id} variant="navigation" compact title={value.name}
+        {root?.kind !== 'category' && <Button variant="navigation" compact icon="grid" title="All categories" selected={!category} onPress={() => setCategory(undefined)} />}
+        {root?.kind !== 'category' && categoryChoices.map(value => <Button key={value.id} variant="navigation" compact icon="layers" title={value.name}
           selected={category?.id === String(value.id)} onPress={() => setCategory({id: String(value.id), name: value.name})} />)}
         {!brand && root?.kind !== 'category' && <HistoryPager {...categories} />}
       </ScrollView>
@@ -206,11 +216,15 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
           onPress={() => setBrand({...value, id: String(value.id)})} />)}
         <HistoryPager {...brands} />
       </ScrollView>}
+      <View style={styles.viewToggle}>
+        <Button compact variant="navigation" icon="list" title="Billing View" selected={layout === 'billing'} onPress={() => setLayout('billing')} />
+        <Button compact variant="navigation" icon="grid" title="Grid View" selected={layout === 'grid'} onPress={() => setLayout('grid')} />
+      </View>
       {search.pending || products.state.status === 'loading' ? <ActivityIndicator accessibilityLabel="Loading catalogue items" />
-        : products.state.status === 'error' ? <><Text accessibilityRole="alert">{products.state.message}</Text>
+        : products.state.status === 'error' ? <><Text style={{color: trade.ink}} accessibilityRole="alert">{products.state.message}</Text>
           <Button variant="secondary" title="Retry items" onPress={products.retry} /></>
-        : products.state.data.results.length ? renderItems(products.state.data.results)
-        : <Text>No catalogue items match these filters. Try another search or clear the category.</Text>}
+        : products.state.data.results.length ? renderItems(products.state.data.results, layout)
+        : <Text style={{color: trade.ink}}>No catalogue items match these filters. Try another search or clear the category.</Text>}
       <HistoryPager {...products} disabled={search.pending} />
     </>}
   </View>;
@@ -219,15 +233,19 @@ export default function DealerCatalogueBrowser({api, token, renderItems}: {
 const styles = StyleSheet.create({
   container: {gap: 12, maxWidth: 1440, width: '100%', alignSelf: 'center'},
   heading: {gap: 8, alignItems: 'flex-start'},
-  search: {flexDirection: 'row', alignItems: 'center', gap: 6},
-  input: {flex: 1, minWidth: 0, minHeight: 44, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13,
-    borderWidth: 1, borderColor: trade.border, borderRadius: 8, backgroundColor: trade.surface, color: trade.ink},
-  card: {flex: 1, minHeight: 64, padding: 2, gap: 2, borderWidth: 1, borderColor: trade.border,
-    borderRadius: 6, backgroundColor: trade.surface, elevation: 1},
-  pressed: {backgroundColor: '#ECFDF5', borderColor: '#166534'},
-  badge: {width: 18, height: 18, borderRadius: 4, backgroundColor: '#ECFDF5', alignItems: 'center', justifyContent: 'center'},
-  initials: {fontSize: 9, fontWeight: '700', color: '#166534'},
-  choiceTitle: {fontSize: 10, lineHeight: 13, fontWeight: '600', color: trade.heading},
-  count: {fontSize: 9, lineHeight: 12, color: trade.muted, fontVariant: ['tabular-nums']},
-  filters: {alignItems: 'center', gap: 6, paddingVertical: 4},
+  resultHeading: {backgroundColor: trade.surface, padding: 12, borderRadius: 14, borderLeftWidth: 3, borderLeftColor: trade.accent},
+  search: {flexDirection: 'row', alignItems: 'center', gap: 8, padding: 7, paddingLeft: 12,
+    borderRadius: 14, borderWidth: 1, borderColor: trade.border, backgroundColor: trade.input},
+  input: {flex: 1, minWidth: 0, minHeight: 40, paddingHorizontal: 4, paddingVertical: 6, fontSize: 14, color: trade.ink},
+  card: {flex: 1, minHeight: 100, padding: 10, gap: 6, borderWidth: 1, borderColor: trade.border,
+    borderRadius: 14, backgroundColor: trade.surface, elevation: 2, shadowOpacity: 0.2, shadowRadius: 6, shadowColor: '#000'},
+  cardTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  pressed: {backgroundColor: trade.accentTint, borderColor: trade.accent},
+  badge: {width: 34, height: 34, borderRadius: 9, backgroundColor: trade.accentTint, alignItems: 'center', justifyContent: 'center'},
+  initials: {fontSize: 12, fontWeight: '800', color: trade.accent},
+  choiceTitle: {fontSize: 13, lineHeight: 17, fontWeight: '700', color: trade.ink},
+  count: {alignSelf: 'flex-start', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 9,
+    backgroundColor: trade.input, fontSize: 11, color: trade.info, fontVariant: ['tabular-nums']},
+  viewToggle: {flexDirection: 'row', gap: 8},
+  filters: {alignItems: 'center', gap: 8, paddingVertical: 4},
 });

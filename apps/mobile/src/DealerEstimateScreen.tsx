@@ -1,5 +1,5 @@
 import {showAlert} from './platform-alert';
-import {useCallback, useState} from 'react';
+import {useCallback, useEffect, useState} from 'react';
 import {ActivityIndicator, Platform, Share, Modal, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as Sharing from 'expo-sharing';
@@ -9,7 +9,7 @@ import {printBrowserHtml} from './print-browser-html';
 import {printSavedPdf} from './print-document';
 import {DocumentHeader, DocumentLedgerRow, DocumentTable, DocumentTotals} from './TradeDocument';
 import {Button} from './Button';
-import {CatalogueGrid, ProductGridCard} from './CatalogueBrowseCards';
+import {CatalogueGrid, ProductBillingRow, ProductGridCard} from './CatalogueBrowseCards';
 import {onboardingStyles as s} from './DealerWorkerContactsScreen';
 import {StickyBottomBar} from './StickyBottomBar';
 import {type ApiClient} from './api';
@@ -28,7 +28,7 @@ const estimatesPath = '/dealers/estimates/';
 const billsPath = '/dealers/bills/';
 const quantityPattern = /^\d{1,6}(?:\.\d{1,3})?$/;
 const ratePattern = /^\d{1,3}(?:\.\d{1,2})?$/;
-type Tab = 'Items' | 'General Items' | 'Estimate' | 'Bills';
+export type DealerTab = 'Items' | 'General Items' | 'Estimate' | 'Bills';
 
 const estimateStatus = (status: string) => ({
   DRAFT: 'Draft', SHARED: 'Confirmed', CONVERTED_TO_BILL: 'Converted', CANCELLED: 'Cancelled',
@@ -48,11 +48,14 @@ function documentLines(items: EstimateLine[], amounts: string[], rate: string) {
   }));
 }
 
-export default function DealerEstimateScreen({api, token, accountId, initialTab = 'Items'}: {
-  api: ApiClient; token: string; accountId: number; initialTab?: Tab;
+export default function DealerEstimateScreen({api, token, accountId, initialTab = 'Items', active = true, desktop = false, tabRequest, onWorkspaceChange, searchRequest, onSearchHandled}: {
+  api: ApiClient; token: string; accountId: number; initialTab?: DealerTab; active?: boolean; desktop?: boolean;
+  tabRequest?: {tab: DealerTab; add?: boolean};
+  onWorkspaceChange?: (value: {tab: DealerTab; count: number}) => void;
+  searchRequest?: {text: string}; onSearchHandled?: () => void;
 }) {
   const {bottom} = useSafeAreaInsets();
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<DealerTab>(initialTab);
   const [addingGeneral, setAddingGeneral] = useState(false);
   const [items, setItems] = useState<EstimateLine[]>([]);
   const [customer, setCustomer] = useState(''), [mobile, setMobile] = useState('');
@@ -86,10 +89,17 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
     finally {setBusy(false);}
   }
 
-  function changeTab(value: Tab) {
+  function changeTab(value: DealerTab) {
     setAddingGeneral(false);
     setTab(value); setError(''); setMessage(''); setPending(undefined); setSelectedBill(undefined); setEstimateListOnly(false);
   }
+
+  useEffect(() => {
+    if (!tabRequest) return;
+    changeTab(tabRequest.tab);
+    setAddingGeneral(Boolean(tabRequest.add));
+  }, [tabRequest]);
+  useEffect(() => {onWorkspaceChange?.({tab, count: items.length});}, [onWorkspaceChange, tab, items.length]);
 
   function setGeneralQuantity(item: GeneralItem, amount: number) {
     const value = String(Math.round(amount * 1000) / 1000);
@@ -200,15 +210,16 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   }
 
   return <View style={s.screen}>
-    <ScrollView stickyHeaderIndices={[0]} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
-      <View style={itemStyles.header}>
+    <ScrollView stickyHeaderIndices={desktop ? undefined : [0]} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+      {!desktop && <View style={itemStyles.header}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>{(['Items', 'General Items', 'Estimate', 'Bills'] as const).map(value =>
-        <Button key={value} variant="navigation" compact selected={tab === value} disabled={busy}
+        <Button key={value} variant="navigation" compact icon={value === 'Items' ? 'grid' : value === 'General Items' ? 'layers' : value === 'Estimate' ? 'calculator' : 'receipt'}
+          badge={value === 'Estimate' ? items.length : undefined} displayTitle={value === 'Estimate' ? 'Estimate' : undefined} selected={tab === value} disabled={busy}
           title={value === 'Items' ? 'Catalog Items' : value === 'Estimate' ? 'Estimate (' + items.length + ' items)' : value === 'Bills' ? 'Invoices' : value} onPress={() => changeTab(value)} />)}</ScrollView>
-      </View>
+      </View>}
       {error !== '' && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
       {message !== '' && <Text style={s.body} accessibilityLiveRegion="polite">{message}</Text>}
-      {tab === 'General Items' && <GeneralItems api={api} token={token} items={items} initiallyAdding={addingGeneral}
+      {tab === 'General Items' && <GeneralItems api={api} token={token} items={items} initiallyAdding={addingGeneral} addRequest={tabRequest?.add ? tabRequest : undefined}
         disabled={busy} canAdd={!finalized} onQuantity={setGeneralQuantity}
         addAndOpen={item => {changeTab('Estimate'); setGeneralQuantity(item, Number(items.find(row => row.dealer_custom_item === item.id)?.quantity ?? 1));}}
         onArchive={id => {
@@ -216,15 +227,37 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
             setItems(current => current.filter(row => row.dealer_custom_item !== id)); setDirty(true);
           }
         }} />}
-      {tab === 'Items' && <DealerCatalogueBrowser api={api} token={token} renderItems={catalogueItems =>
-        <CatalogueGrid label="Catalogue products" items={catalogueItems} render={item => <ProductGridCard name={item.name}
-          brand={item.brand_name} code={item.product_code} hsn={item.hsn_sac_code} badge={item.category_name}
-          price={inr(item.price_per_unit)} apiBase={api.base} image={item.image_url}>
-          <Button variant="primary" gridIconOnly icon="plus" title="+ Add" disabled={finalized}
-            accessibilityLabel={`Add ${item.name} to estimate`} onPress={() => {
-              setPending(item); setQuantity(items.find(row => row.product === item.id)?.quantity ?? '1');
-            }} />
-        </ProductGridCard>} />} />}
+      {tab === 'Items' && <DealerCatalogueBrowser api={api} token={token} searchRequest={searchRequest} onSearchHandled={onSearchHandled} active={active} renderItems={(catalogueItems, layout) => {
+        const render = (item: CatalogueItem) => {
+          const line = items.find(row => row.product === item.id);
+          const step = (delta: number) => {
+            setItems(current => current.flatMap(row => {
+              if (row.product !== item.id) return [row];
+              if (!quantityPattern.test(row.quantity)) return [row];
+              const next = Math.round((Number(row.quantity) + delta) * 1000) / 1000;
+              if (next <= 0) return [];
+              const quantity = String(next);
+              return quantityPattern.test(quantity) ? [{...row, quantity}] : [row];
+            }));
+            setDirty(true);
+          };
+          const Card = layout === 'billing' ? ProductBillingRow : ProductGridCard;
+          return <Card name={item.name} brand={item.brand_name} code={item.product_code} hsn={item.hsn_sac_code}
+            badge={item.category_name} price={inr(item.price_per_unit)} apiBase={api.base} image={item.image_url}>
+            {line ? <View style={itemStyles.cardStepper}>
+              <Button variant="tertiary" gridIconOnly icon="minus" title="Decrease quantity" disabled={busy || finalized}
+                accessibilityLabel={`Decrease quantity of ${item.name}`} onPress={() => step(-1)} />
+              <Text style={tradeType.row}>{line.quantity}</Text>
+              <Button variant="tertiary" gridIconOnly icon="plus" title="Increase quantity" disabled={busy || finalized}
+                accessibilityLabel={`Increase quantity of ${item.name}`} onPress={() => step(1)} />
+            </View> : <Button variant="primary" compact icon="plus" title="+ Add" displayTitle="Add" disabled={busy || finalized}
+              accessibilityLabel={`Add ${item.name} to estimate`} onPress={() => {setPending(item); setQuantity('1');}} />}
+          </Card>;
+        };
+        return layout === 'billing'
+          ? <View accessibilityLabel="Catalogue billing rows">{catalogueItems.map(item => <View key={item.id}>{render(item)}</View>)}</View>
+          : <CatalogueGrid label="Catalogue products" items={catalogueItems} render={render} />;
+      }} />}
       {tab === 'Estimate' && <>
         {!estimateListOnly && <>
         <View style={itemStyles.actions}>
@@ -240,16 +273,16 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
           party={editable ? [] : [['Customer', customer || 'Walk-in customer'], ['Phone', mobile ? '+91 ' + displayIndianMobile(mobile) : undefined]]}
           meta={[[ 'Date', estimateDate ], ['Reference', saved ? String(saved.id) : undefined]]}>
           {editable && <>
-            <TextInput style={s.input} accessibilityLabel="Customer name" placeholder="Customer name (optional)" maxLength={200} value={customer}
+            <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel="Customer name" placeholder="Customer name (optional)" maxLength={200} value={customer}
               editable={!busy} onChangeText={value => {setCustomer(value); setDirty(true);}} />
-            <TextInput style={s.input} accessibilityLabel="Customer mobile" placeholder="+91 mobile (optional)" keyboardType="phone-pad"
+            <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel="Customer mobile" placeholder="+91 mobile (optional)" keyboardType="phone-pad"
               value={mobile ? '+91 ' + displayIndianMobile(mobile) : ''} editable={!busy}
               onChangeText={value => {setMobile(indianMobileDigits(value)); setDirty(true);}} />
           </>}
         </DocumentHeader>
         {!finalized && <Button variant="secondary" title="+ Add General Item" disabled={busy}
           onPress={() => {changeTab('General Items'); setAddingGeneral(true);}} />}
-        {!items.length && <Text>Choose catalogue items or General Items to start an estimate.</Text>}
+        {!items.length && <Text style={{color: trade.ink}}>Choose catalogue items or General Items to start an estimate.</Text>}
         {!!items.length && <>
           <DocumentTable lines={documentLines(items, items.map((line, index) => saved && !dirty ? line.line_total ?? totals.lines[index] : totals.lines[index]), rate)}
             subtotal={estimateAmounts.sub_total ?? totals.subtotal}
@@ -262,7 +295,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
                 setDirty(true);
               };
               return <>
-                {item.dealer_custom_item && <TextInput style={s.input} accessibilityLabel={'Unit price for ' + item.product_name}
+                {item.dealer_custom_item && <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel={'Unit price for ' + item.product_name}
                   keyboardType="decimal-pad" editable={!busy} value={item.unit_price}
                   onChangeText={value => {if (/^\d{0,10}(?:\.\d{0,2})?$/.test(value)) change({unit_price: value});}} />}
                 <Text style={tradeType.meta}>Base {inr(item.unit_price)} · Net {inr(line.rate)}</Text>
@@ -270,7 +303,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
                   <Button variant="secondary" compact title={amountMode ? '₹ / unit' : 'Disc %'} disabled={busy}
                     accessibilityLabel={'Change discount type for ' + item.product_name}
                     onPress={() => change({discount_mode: amountMode ? 'PERCENT' : 'AMOUNT', discount_value: '0'})} />
-                  <TextInput style={itemStyles.quantityInput} accessibilityLabel={'Discount for ' + item.product_name}
+                  <TextInput placeholderTextColor={trade.secondary} style={itemStyles.quantityInput} accessibilityLabel={'Discount for ' + item.product_name}
                     keyboardType="decimal-pad" editable={!busy} value={item.discount_value ?? '0'}
                     onChangeText={value => {if (/^\d{0,14}(?:\.\d{0,2})?$/.test(value)) change({discount_value: value});}}
                     onBlur={() => {if (!item.discount_value) change({discount_value: '0'});}} />
@@ -290,12 +323,12 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
               };
               return <View style={itemStyles.quantityCell}>
                 <View style={itemStyles.quantity}>
-                  <Button variant="tertiary" compact title="−" accessibilityLabel={`Decrease quantity for ${line.name}`}
+                  <Button variant="tertiary" compact gridIconOnly icon="minus" title="−" accessibilityLabel={`Decrease quantity for ${line.name}`}
                     disabled={busy || Number(line.quantity) <= 1} onPress={() => step(-1)} />
-                  <TextInput style={itemStyles.quantityInput} accessibilityLabel={`Quantity for ${line.name}`}
+                  <TextInput placeholderTextColor={trade.secondary} style={itemStyles.quantityInput} accessibilityLabel={`Quantity for ${line.name}`}
                     keyboardType="decimal-pad" value={line.quantity} editable={!busy} maxLength={10} onChangeText={updateQuantity}
                     onBlur={() => {if (Number(line.quantity) <= 0) updateQuantity('1');}} />
-                  <Button variant="tertiary" compact title="+" accessibilityLabel={`Increase quantity for ${line.name}`}
+                  <Button variant="tertiary" compact gridIconOnly icon="plus" title="+" accessibilityLabel={`Increase quantity for ${line.name}`}
                     disabled={busy} onPress={() => step(1)} />
                 </View>
                 <Button variant="tertiary" compact title="Remove" disabled={busy} onPress={() => {
@@ -306,10 +339,10 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
           {editable && <View style={s.card}>
             <View style={itemStyles.actions}>
               <View style={itemStyles.details}><Text style={tradeType.meta}>Estimate-wide discount (%)</Text>
-                <TextInput style={s.input} accessibilityLabel="Discount percentage" keyboardType="decimal-pad" value={discount}
+                <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel="Discount percentage" keyboardType="decimal-pad" value={discount}
                   editable={!busy} onChangeText={value => {setDiscount(value); setDirty(true);}} /></View>
               <View style={itemStyles.details}><Text style={tradeType.meta}>GST rate (%)</Text>
-                <TextInput style={s.input} accessibilityLabel="GST rate percentage" keyboardType="decimal-pad" value={rate}
+                <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel="GST rate percentage" keyboardType="decimal-pad" value={rate}
                   editable={!busy} onChangeText={value => {setRate(value); setDirty(true);}} /></View>
             </View>
             <View style={[s.row, {flexWrap: 'wrap'}]}>{(['CGST_SGST', 'IGST'] as const).map(value =>
@@ -388,7 +421,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
         {bills.state.status === 'loading' ? <ActivityIndicator accessibilityLabel="Loading invoices" />
           : bills.state.status === 'error' ? <><Text style={s.error}>{bills.state.message}</Text>
             <Button variant="secondary" title="Retry invoices" onPress={bills.retry} /></>
-          : !bills.state.data.results.length ? <Text>No invoices have been generated yet.</Text>
+          : !bills.state.data.results.length ? <Text style={{color: trade.ink}}>No invoices have been generated yet.</Text>
           : bills.state.data.results.map(bill => <DocumentLedgerRow key={bill.id}
             party={bill.snapshot.customer_name || 'Walk-in customer'}
             reference={`${bill.bill_number} · ${istDateTime(bill.issued_at)} · ${bill.snapshot.items?.length ?? '—'} items`}
@@ -402,17 +435,17 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
       <View style={{flex: 1, justifyContent: 'flex-end', backgroundColor: '#0008'}}>
         <View accessibilityViewIsModal style={[s.card, {paddingBottom: bottom + 22}]}>
           <Text accessibilityRole="header" style={s.label}>{pending.name}</Text>
-          <Text>Quantity</Text>
-          <TextInput style={s.input} accessibilityLabel="Quantity" keyboardType="decimal-pad" value={quantity} onChangeText={setQuantity} />
+          <Text style={{color: trade.ink}}>Quantity</Text>
+          <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel="Quantity" keyboardType="decimal-pad" value={quantity} onChangeText={setQuantity} />
           <Button variant="primary" title="Add to Estimate" onPress={addItem}
             disabled={!quantityPattern.test(quantity) || Number(quantity) <= 0 || (!items.some(row => row.product === pending.id) && items.length >= 100)} />
           <Button variant="tertiary" title="Cancel" onPress={() => setPending(undefined)} />
         </View>
       </View>
     </Modal>}
-    {(tab === 'Items' || tab === 'General Items') && !!items.length && <StickyBottomBar aboveTabs>
+    {(tab === 'Items' || tab === 'General Items') && !!items.length && <StickyBottomBar aboveTabs contrast>
       <View style={itemStyles.actions}>
-        <Text style={tradeType.price}>{items.length} items · {inr(totals.total)}</Text>
+        <Text style={[tradeType.price, {color: trade.onChrome, flexShrink: 1}]}>{items.length} in Estimate · Total {inr(totals.total)}</Text>
         <Button variant="primary" compact icon="next" title="Review Estimate" onPress={() => changeTab('Estimate')} />
       </View>
     </StickyBottomBar>}
@@ -443,7 +476,8 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
 }
 
 const itemStyles = StyleSheet.create({
-  header: {backgroundColor: trade.screen, gap: 6, paddingBottom: 6},
+  header: {backgroundColor: trade.surface, gap: 6, padding: 6, borderRadius: 15, borderWidth: 1, borderColor: trade.border},
+  cardStepper: {flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: trade.input, borderRadius: 20, paddingHorizontal: 5},
   details: {flex: 1, minWidth: 0, gap: 3},
   quantityCell: {width: '100%', alignItems: 'center'},
   quantity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center'},
