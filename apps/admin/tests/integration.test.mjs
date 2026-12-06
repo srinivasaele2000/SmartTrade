@@ -1,7 +1,7 @@
 import test, { afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { pages, pageFromHash } from '../src/navigation.ts';
-import { ApiError, apiResponse, ensureList, onSessionExpired, requestApi } from '../src/api.ts';
+import { ApiError, apiResponse, clearSession, ensureList, onSessionExpired, requestApi, restoreSession, saveSession } from '../src/api.ts';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
@@ -96,4 +96,121 @@ test('authorized downloads return the actual file response and logout handles 20
   assert.equal(await response.text(), 'document');
   globalThis.fetch = async () => new Response(null, { status: 204 });
   assert.equal(await requestApi('/api/v1', '/auth/logout', 'isolated-test-token', { method: 'POST' }), undefined);
+});
+
+function sessionFixture(t) {
+  const base = '/api/v1';
+  const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const store = new Map();
+  Object.defineProperty(globalThis, 'localStorage', {configurable: true, value: {
+    getItem: key => store.get(key) ?? null,
+    setItem: (key, value) => store.set(key, value),
+    removeItem: key => store.delete(key),
+  }});
+  t.after(() => {
+    clearSession(base);
+    if (previousStorage) Object.defineProperty(globalThis, 'localStorage', previousStorage);
+    else delete globalThis.localStorage;
+  });
+  const expired = [];
+  t.after(onSessionExpired(token => expired.push(token)));
+  saveSession(base, {access: 'old-access', refresh: 'old-refresh'});
+  return {base, expired, store};
+}
+
+test('concurrent expired requests refresh once and retry with the same body and new access token', async t => {
+  const {base, expired, store} = sessionFixture(t);
+  let refreshCalls = 0;
+  let release;
+  const refreshGate = new Promise(resolve => {release = resolve;});
+  const sent = [];
+  const form = new FormData();
+  form.set('title', 'Unchanged draft');
+  assert.equal(restoreSession(base), 'old-access');
+  globalThis.fetch = async (url, init) => {
+    if (url.endsWith('/auth/refresh')) {
+      refreshCalls++;
+      assert.equal(init.headers.Authorization, undefined);
+      assert.deepEqual(JSON.parse(init.body), {refresh: 'old-refresh'});
+      await refreshGate;
+      return json({access: 'new-access', refresh: 'new-refresh'});
+    }
+    sent.push([init.headers.Authorization, init.body]);
+    return init.headers.Authorization === 'Bearer old-access' ? json({}, 401) : json({saved: true});
+  };
+  const requests = ['/first', '/second'].map(path => requestApi(base, path, 'old-access', {method: 'POST', body: form}));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(refreshCalls, 1);
+  release();
+  assert.deepEqual(await Promise.all(requests), [{saved: true}, {saved: true}]);
+  await requestApi(base, '/later', 'old-access');
+  assert.deepEqual(sent.map(([header]) => header), [
+    'Bearer old-access', 'Bearer old-access', 'Bearer new-access', 'Bearer new-access', 'Bearer new-access',
+  ]);
+  assert.ok(sent.slice(0, 4).every(([, body]) => body === form));
+  assert.deepEqual(JSON.parse([...store.values()][0]), {access: 'new-access', refresh: 'new-refresh'});
+  assert.deepEqual(expired, []);
+});
+
+test('temporary refresh errors and a rejected retry keep the session, while rejected refresh clears it', async t => {
+  const {base, expired, store} = sessionFixture(t);
+  let refreshStatus = 503;
+  let access = 'old-access';
+  globalThis.fetch = async (url, init) => {
+    if (url.endsWith('/auth/refresh')) {
+      assert.deepEqual(JSON.parse(init.body), {refresh: access === 'old-access' ? 'old-refresh' : 'rotated'});
+      return json({access: 'fresh-access', refresh: 'rotated'}, refreshStatus);
+    }
+    return json({}, 401);
+  };
+  await assert.rejects(requestApi(base, '/protected', 'old-access'), {status: 503});
+  assert.deepEqual(expired, []);
+  assert.equal(store.size, 1);
+  refreshStatus = 200;
+  await assert.rejects(requestApi(base, '/protected', 'old-access'), {status: 401});
+  assert.deepEqual(expired, []);
+  assert.equal(store.size, 1);
+  access = 'fresh-access';
+  refreshStatus = 401;
+  await assert.rejects(requestApi(base, '/protected', 'old-access'), {status: 401});
+  assert.deepEqual(expired, ['old-access']);
+  assert.equal(store.size, 0);
+  assert.equal(restoreSession(base), null);
+});
+
+test('an in-flight refresh cannot restore credentials after explicit sign-out', async t => {
+  const {base, store} = sessionFixture(t);
+  let finish;
+  let started;
+  const refreshStarted = new Promise(resolve => {started = resolve;});
+  globalThis.fetch = async url => {
+    if (!url.endsWith('/auth/refresh')) return json({}, 401);
+    started();
+    return new Promise(resolve => {finish = resolve;});
+  };
+  const request = requestApi(base, '/protected', 'old-access');
+  await refreshStarted;
+  clearSession(base);
+  finish(json({access: 'late-access', refresh: 'late-refresh'}));
+  await assert.rejects(request, /session has ended/);
+  assert.equal(store.size, 0);
+});
+
+
+test('a reload restores the saved pair and refreshes before retrying the staff profile request', async t => {
+  const {base, store, expired} = sessionFixture(t);
+  clearSession(base);
+  store.set('smarttrade.admin.session:' + base, JSON.stringify({access: 'stored-access', refresh: 'stored-refresh'}));
+  const handle = restoreSession(base);
+  assert.equal(handle, 'stored-access');
+  globalThis.fetch = async (url, init) => {
+    if (url.endsWith('/auth/refresh')) {
+      assert.deepEqual(JSON.parse(init.body), {refresh: 'stored-refresh'});
+      return json({access: 'restored-access', refresh: 'rotated-refresh'});
+    }
+    return init.headers.Authorization === 'Bearer stored-access' ? json({}, 401) : json({account: {id: 7}});
+  };
+  assert.deepEqual(await requestApi(base, '/auth/me', handle), {account: {id: 7}});
+  assert.deepEqual(expired, []);
+  assert.deepEqual(JSON.parse([...store.values()][0]), {access: 'restored-access', refresh: 'rotated-refresh'});
 });

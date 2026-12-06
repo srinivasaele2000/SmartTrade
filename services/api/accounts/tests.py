@@ -1,3 +1,4 @@
+import os
 from unittest import skipUnless
 from unittest.mock import Mock, patch
 
@@ -5,7 +6,9 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, connection, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
 from rest_framework.test import APIClient
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
+
+from .views import token_response
 
 from .models import (
     Account,
@@ -249,6 +252,28 @@ class AuthenticationAPITests(TestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {access}")
         response = self.client.get("/api/v1/auth/me")
         self.assertEqual(response.status_code, 401)
+
+    def test_login_lifetimes_and_refresh_rotation(self):
+        response = token_response(self.account)
+        access = AccessToken(response.data["access"])
+        refresh = RefreshToken(response.data["refresh"])
+        seconds = int(os.environ.get("JWT_ACCESS_TOKEN_MINUTES", "720")) * 60
+        refresh_seconds = int(os.environ.get("JWT_REFRESH_TOKEN_DAYS", "30")) * 86400
+        self.assertEqual(response.data["expires_in"], seconds)
+        self.assertEqual(access["exp"] - access["iat"], seconds)
+        self.assertEqual(refresh["exp"] - refresh["iat"], refresh_seconds)
+        result = self.client.post("/api/v1/auth/refresh", {"refresh": str(refresh)}, format="json")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result["Cache-Control"], "no-store")
+        rotated = RefreshToken(result.data["refresh"])
+        self.assertNotEqual(rotated["jti"], refresh["jti"])
+        self.assertEqual(rotated["exp"] - rotated["iat"], refresh_seconds)
+        self.assertEqual(rotated["token_version"], self.account.token_version)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {result.data['access']}")
+        self.assertEqual(self.client.get("/api/v1/auth/me").status_code, 200)
+        refresh["exp"] = 1
+        invalid = self.client.post("/api/v1/auth/refresh", {"refresh": str(refresh)}, format="json")
+        self.assertEqual(invalid.status_code, 401)
 
     def test_logout_invalidates_current_access_and_refresh_tokens(self):
         refresh = RefreshToken.for_user(self.account)

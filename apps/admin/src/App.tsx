@@ -11,10 +11,10 @@ import Dealers from "./Dealers";
 import Enquiries from "./Enquiries";
 import Orders from "./Orders";
 import AuditHistory from './AuditHistory';
-import { ApiError, apiResponse, ensureList, onSessionExpired, requestApi } from "./api";
+import { ApiError, apiResponse, clearSession, ensureList, onSessionExpired, requestApi, restoreSession, saveSession } from "./api";
 import { pages, pageFromHash } from "./navigation";
 
-import { developmentAvailable, developmentOtpAvailable, otpAcknowledgementMessage, loadStaffSession, staffMobileDigits } from './auth';
+import { confirmStaffAccount, developmentAvailable, developmentOtpAvailable, otpAcknowledgementMessage, loadStaffSession, staffMobileDigits } from './auth';
 import type { StaffAccount as Account, LoginResponse, OtpAcknowledgement } from './auth';
 import { istDateTime } from './india';
 import { apkDownloadUrl, loadApkMetadata } from './apkDownload';
@@ -96,8 +96,10 @@ function App() {
   const [loginBusy, setLoginBusy] = useState(false);
   const [devAuthEnabled, setDevAuthEnabled] = useState(false);
   const [devOtpEnabled, setDevOtpEnabled] = useState(false);
-  const [refreshToken, setRefreshToken] = useState<string | null>(null);
-  const [refreshDelay, setRefreshDelay] = useState(240_000);
+  const [restoreAttempt, retryRestore] = useState(0);
+  const [restoring, setRestoring] = useState(true);
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
 
   const [loginMessage, setLoginMessage] = useState("");
   const [apiStatus, setApiStatus] = useState<"checking" | "connected" | "unavailable">("checking");
@@ -124,7 +126,9 @@ function App() {
 
   useEffect(() => onSessionExpired(token => {
     if (token !== accessToken) return;
-    setAccessToken(null); setRefreshToken(null); setAccount(null); setCases([]); setSelectedId(null);
+    setAccessToken(null); setAccount(null); setCases([]); setSelectedId(null);
+    setNeedsSignIn(true);
+    setOtpRequested(false); setOtp('');
     setSessionMessage('Your session expired. Sign in again to continue.');
   }), [accessToken]);
 
@@ -148,32 +152,33 @@ function App() {
   }, [healthAttempt]);
 
   useEffect(() => {
-    if (!refreshToken || !accessToken) return;
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      try {
-        const payload = await apiRequest<{ access: string; refresh?: string }>("/auth/refresh", undefined, {
-          method: "POST", body: JSON.stringify({ refresh: refreshToken }),
-        });
-        if (!cancelled) {
-          if (!payload.access) throw new Error('Could not renew your session. Sign in again.');
-          setAccessToken(payload.access);
-          if (payload.refresh) setRefreshToken(payload.refresh);
-        }
-      } catch {
-        if (!cancelled) {
-          setAccessToken(null); setRefreshToken(null); setAccount(null);
-          setSessionMessage('Could not renew your session. Sign in again.');
-        }
-      }
-    }, refreshDelay);
-    return () => { cancelled = true; clearTimeout(timer); };
-  }, [accessToken, refreshToken, refreshDelay]);
+    const handle = restoreSession(API_BASE);
+    if (!handle) { setRestoring(false); return; }
+    const controller = new AbortController();
+    setRestoring(true);
+    setRestoreFailed(false);
+    setSessionMessage('');
+    void confirmStaffAccount(API_BASE, handle, controller.signal).then(profile => {
+      if (controller.signal.aborted) return;
+      setAccount(profile);
+      setAccessToken(handle);
+    }).catch(error => {
+      if (controller.signal.aborted) return;
+      const hasSavedSession = Boolean(restoreSession(API_BASE));
+      setRestoreFailed(hasSavedSession);
+      setNeedsSignIn(!hasSavedSession);
+      setSessionMessage(error instanceof Error ? error.message : 'Could not check your session. Try again.');
+    }).finally(() => {
+      if (!controller.signal.aborted) setRestoring(false);
+    });
+    return () => controller.abort();
+  }, [restoreAttempt]);
 
   async function acceptLogin(payload: LoginResponse) {
     const session = await loadStaffSession(API_BASE, payload);
-    setAccount(session.account); setAccessToken(session.access); setRefreshToken(session.refresh);
-    setRefreshDelay(session.refreshDelay);
+    saveSession(API_BASE, session);
+    setAccount(session.account); setAccessToken(session.access);
+    setRestoreFailed(false); setNeedsSignIn(false);
     setSessionMessage(''); setOtp('');
   }
 
@@ -244,9 +249,8 @@ function App() {
   }
 
   async function signOut() {
-    const token = accessToken;
+    const token = clearSession(API_BASE) ?? accessToken;
     setAccessToken(null);
-    setRefreshToken(null);
     setAccount(null);
     setCases([]);
     setSelectedId(null);
@@ -322,7 +326,7 @@ function App() {
   const apiConfigured = Boolean(API_BASE);
   const canMessage = account?.staff_profile?.permissions?.includes('REVIEW_BUSINESS');
   const supportUnread = useSupportUnread(API_BASE, canMessage ? accessToken : null);
-  const signInView = apiConfigured && !accessToken && page !== 'overview';
+  const signInView = apiConfigured && !accessToken && (page !== 'overview' || needsSignIn);
 
   return (
     <div className={`shell${signInView ? ' shell-sign-in' : ''}`}>
@@ -370,7 +374,9 @@ function App() {
         </section>}
 
         {sessionMessage && <p className="action-message error" role="status">{sessionMessage}</p>}
-        {page === 'overview' ? <section id="overview" className="queue-section overview">
+        {restoreFailed && <button className="btn-secondary" disabled={restoring || loginBusy}
+          onClick={() => retryRestore(value => value + 1)}>Retry saved session</button>}
+        {page === 'overview' && !signInView ? <section id="overview" className="queue-section overview">
           <div className="overview-metrics" aria-label="Workspace status">
             <div><span>Service connection</span><strong>{apiStatus === 'checking' ? 'Checking…' : apiStatus === 'connected' ? 'Connected' : 'Unavailable'}</strong></div>
             <div><span>Staff session</span><strong>{accessToken ? 'Signed in' : 'Signed out'}</strong></div>
@@ -384,6 +390,8 @@ function App() {
             <h2>Connection setup required</h2>
             <p>Ask your administrator to set up the service connection, then reload the page.</p>
           </section>
+        ) : restoring ? (
+          <p role="status">Checking your saved session…</p>
         ) : !accessToken ? (
           <section className="auth-panel" aria-labelledby="signin-title">
             <div className="auth-intro">

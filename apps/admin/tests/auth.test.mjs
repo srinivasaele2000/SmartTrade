@@ -54,7 +54,7 @@ test('session loads real staff profile without inventing privileges', async () =
   };
   const session = await loadStaffSession('/api/v1', { access: 'isolated-access', refresh: 'isolated-refresh', expires_in: 300 });
   assert.deepEqual(session.account, account);
-  assert.equal(session.refreshDelay, 270000);
+  assert.equal(session.expires_in, 300);
 });
 
 test('invalid tokens, inactive staff and nonstaff never establish a session', async () => {

@@ -230,7 +230,7 @@ def token_response(account, *, development=False, development_otp=False):
             "account": AccountResponseSerializer(account).data,
         },
         status=status.HTTP_200_OK,
-        headers={"Cache-Control": "no-store"} if development or development_otp else None,
+        headers={"Cache-Control": "no-store"},
     )
 
 class AccountTokenRefreshSerializer(TokenRefreshSerializer):
@@ -271,7 +271,7 @@ class AccountTokenRefreshView(APIView):
                 "Token is invalid or expired.",
                 status.HTTP_401_UNAUTHORIZED,
             )
-        return Response(serializer.validated_data, status=status.HTTP_200_OK)
+        return Response(serializer.validated_data, status=status.HTTP_200_OK, headers={"Cache-Control": "no-store"})
 
 
 class AccountLogoutView(APIView):

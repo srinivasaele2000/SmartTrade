@@ -14,11 +14,17 @@ export async function developmentAvailable(base: string, developmentBuild: boole
   catch { return false; }
 }
 
+export async function confirmStaffAccount(base: string, token: string, signal?: AbortSignal) {
+  const {account} = await requestApi<{ account: StaffAccount }>(base, '/auth/me', token, {signal});
+  if (account.account_type !== 'STAFF' || account.staff_profile?.state !== 'ACTIVE') {
+    throw new Error('Sign in with an active staff profile.');
+  }
+  return account;
+}
+
 export async function loadStaffSession(base: string, payload: LoginResponse) {
   if (!payload.refresh || !payload.access || !Number.isFinite(payload.expires_in) || payload.expires_in <= 0) throw new Error('Could not confirm your sign-in. Try again.');
-  const me = await requestApi<{ account: StaffAccount }>(base, '/auth/me', payload.access);
-  if (me.account.account_type !== 'STAFF' || me.account.staff_profile?.state !== 'ACTIVE') throw new Error('Sign in with an active staff profile.');
-  return { ...payload, account: me.account, refreshDelay: Math.max(1000, (payload.expires_in - 30) * 1000) };
+  return { ...payload, account: await confirmStaffAccount(base, payload.access) };
 }
 
 export async function developmentOtpAvailable(base: string, developmentBuild: boolean, hostname: string): Promise<boolean> {

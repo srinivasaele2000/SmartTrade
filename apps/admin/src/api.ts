@@ -14,6 +14,49 @@ export function onSessionExpired(listener: (token: string) => void) {
   expiredListeners.add(listener);
   return () => { expiredListeners.delete(listener); };
 }
+type Tokens = {access: string; refresh: string};
+// Keep the handle stable so rotating tokens does not restart mounted page effects.
+type Session = Tokens & {handle: string; renewal?: Promise<string>};
+const sessions = new Map<string, Session>();
+const storageKey = (base: string) => `smarttrade.admin.session:${base}`;
+
+function persist(base: string, tokens: Tokens) {
+  try {
+    globalThis.localStorage.setItem(storageKey(base), JSON.stringify({access: tokens.access, refresh: tokens.refresh}));
+  } catch { /* Keep the current session usable when browser storage is unavailable. */ }
+}
+
+export function saveSession(base: string, tokens: Tokens) {
+  sessions.set(base, {...tokens, handle: tokens.access});
+  persist(base, tokens);
+}
+
+export function restoreSession(base: string): string | null {
+  const current = sessions.get(base);
+  if (current) return current.handle;
+  try {
+    const value = JSON.parse(globalThis.localStorage.getItem(storageKey(base)) ?? 'null');
+    if (typeof value?.access === 'string' && value.access && typeof value?.refresh === 'string' && value.refresh) {
+      saveSession(base, {access: value.access, refresh: value.refresh});
+      return value.access;
+    }
+  } catch { /* An unreadable session cannot be restored. */ }
+  clearSession(base);
+  return null;
+}
+
+export function clearSession(base: string) {
+  const access = sessions.get(base)?.access;
+  sessions.delete(base);
+  try { globalThis.localStorage.removeItem(storageKey(base)); } catch { /* Storage may be disabled. */ }
+  return access;
+}
+
+function expired(token: string) {
+  expiredListeners.forEach(listener => listener(token));
+  return new ApiError(401, 'Your session expired. Sign in again to continue.');
+}
+
 const fieldLabels: Record<string, string> = {
   mobile_e164: 'Mobile number',
   product_code: 'Item code',
@@ -53,7 +96,7 @@ function errorMessage(value: unknown, status: number): string {
   const summary = plainMessage(data.message) || plainMessage(data.detail) || defaultMessage;
   return [summary, ...fields].join(' ');
 }
-export async function apiResponse(base: string, path: string, token?: string, init: RequestInit = {}): Promise<Response> {
+async function send(base: string, path: string, token?: string, init: RequestInit = {}): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${base}${path}`, { ...init, headers: {
@@ -64,11 +107,50 @@ export async function apiResponse(base: string, path: string, token?: string, in
     if (init.signal?.aborted) throw error;
     throw new ApiError(0, 'Cannot reach SmartTrade. Check your connection and try again.');
   }
+  return response;
+}
+
+function renew(base: string, session: Session): Promise<string> {
+  if (!session.renewal) {
+    session.renewal = (async () => {
+      const response = await send(base, '/auth/refresh', undefined, {
+        method: 'POST', body: JSON.stringify({refresh: session.refresh}),
+      });
+      if (sessions.get(base) !== session) throw new ApiError(401, 'This session has ended.');
+      if (response.status === 401) {
+        clearSession(base);
+        throw expired(session.handle);
+      }
+      const data = await response.json().catch(() => null);
+      if (sessions.get(base) !== session) throw new ApiError(401, 'This session has ended.');
+      if (!response.ok || typeof data?.access !== 'string' || !data.access ||
+          (data.refresh !== undefined && (typeof data.refresh !== 'string' || !data.refresh))) {
+        throw new ApiError(response.ok ? 502 : response.status, 'Could not renew your session. Try again in a moment.');
+      }
+      session.access = data.access;
+      session.refresh = data.refresh ?? session.refresh;
+      persist(base, session);
+      return session.access;
+    })().finally(() => { session.renewal = undefined; });
+  }
+  return session.renewal;
+}
+
+export async function apiResponse(base: string, path: string, token?: string, init: RequestInit = {}): Promise<Response> {
+  const current = sessions.get(base);
+  const session = token && current?.handle === token ? current : undefined;
+  const sentToken = session?.access ?? token;
+  let response = await send(base, path, sentToken, init);
+  if (response.status === 401 && token && path !== '/auth/refresh') {
+    if (!session) throw expired(token);
+    if (sessions.get(base) !== session) throw new ApiError(401, 'This session has ended.');
+    const access = sentToken !== session.access ? session.access : await renew(base, session);
+    init.signal?.throwIfAborted();
+    if (sessions.get(base) !== session) throw new ApiError(401, 'This session has ended.');
+    response = await send(base, path, access, init);
+    if (response.status === 401) throw new ApiError(401, 'SmartTrade could not confirm your access. Try again.');
+  }
   if (!response.ok) {
-    if (response.status === 401 && token) {
-      expiredListeners.forEach(listener => listener(token));
-      throw new ApiError(401, 'Your session expired. Sign in again to continue.');
-    }
     const data = await response.json().catch(() => null);
     throw new ApiError(response.status, errorMessage(data, response.status), data?.field_errors);
   }
