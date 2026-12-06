@@ -88,6 +88,16 @@ test('staff can create a brand sub-category and move selected items to it', asyn
   render();
   effects[1]();
   await settle();
+  const groupCard = render().find(node => node.props.className === 'curation-group-name');
+  groupCard.props.onClick();
+  render();
+  assert.equal(new URLSearchParams(itemFilters).get('sub_category'), '7');
+  get(render(), 'input', 'Search by item name or code').onChange({target: {value: 'SW-11'}});
+  const scoped = render();
+  assert.equal(new URLSearchParams(itemFilters).get('sub_category'), 'unassigned');
+  assert.equal(new URLSearchParams(itemFilters).get('search'), 'SW-11');
+  assert.ok(scoped.some(node => node.props.role === 'status' && node.props.children?.includes('Modular Switches')));
+  get(scoped, 'input', 'Search by item name or code').onChange({target: {value: ''}});
   const chip = render().find(node => node.type === 'button' && Array.isArray(node.props.children) &&
     node.props.children[0] === 'BELL PUSH');
   chip.props.onClick();

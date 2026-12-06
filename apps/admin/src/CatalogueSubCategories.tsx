@@ -63,6 +63,7 @@ function BrandCuration({brand, baseUrl, token, refreshCounts, busy, setBusy}: Co
   const [filter, setFilter] = useState('unassigned');
   const [heading, setHeading] = useState('');
   const [search, setSearch] = useState('');
+  const [searchTarget, setSearchTarget] = useState<number | null>(null);
   const [selected, setSelected] = useState<number[]>([]);
   const [destination, setDestination] = useState('');
   const [notice, setNotice] = useState('');
@@ -88,9 +89,19 @@ function BrandCuration({brand, baseUrl, token, refreshCounts, busy, setBusy}: Co
     page.setNumber(1);
   }
   function filterBy(value: string, pdfHeading = '') {
+    setSearchTarget(null);
     setFilter(value);
     setHeading(pdfHeading);
     resetSelection();
+  }
+  function searchItems(value: string) {
+    setSearch(value);
+    const emptyGroup = groups?.find(group => String(group.id) === filter && group.item_count === 0);
+    if (value.trim() && emptyGroup) {
+      filterBy('unassigned');
+      setSearchTarget(emptyGroup.id);
+      setDestination(String(emptyGroup.id));
+    } else resetSelection();
   }
   function refresh() {
     setRevision(value => value + 1);
@@ -162,6 +173,7 @@ function BrandCuration({brand, baseUrl, token, refreshCounts, busy, setBusy}: Co
   const selectedIds = new Set(selected);
   const allOnPage = rows.length > 0 && rows.every(item => selectedIds.has(item.id));
   const destinationOptions = groups?.map(group => <option key={group.id} value={group.id}>{group.name}</option>);
+  const targetGroup = groups?.find(group => group.id === searchTarget);
   const matchingCount = page.data?.count ?? 0;
   const selectMatching = <button type="button" className="btn-secondary" disabled={busy || !matchingCount}
     onClick={selectAll}>Select all {matchingCount.toLocaleString()} matching items</button>;
@@ -210,8 +222,9 @@ function BrandCuration({brand, baseUrl, token, refreshCounts, busy, setBusy}: Co
       <header className="curation-product-header">
         <h3>Products</h3>
         <input type="search" aria-label="Search by item name or code" placeholder="Search by item name or code" disabled={busy}
-          value={search} onChange={event => {setSearch(event.target.value); resetSelection();}} />
+          value={search} onChange={event => searchItems(event.target.value)} />
       </header>
+      {targetGroup && search.trim() && <p role="status">Showing matching unassigned items so you can move them into {targetGroup.name}.</p>}
       {(headings.length > 0 || heading) && <div className="curation-heading-filters">
         <h4>Unassigned PDF headings</h4>
         <div className="curation-chips curation-heading-strip">

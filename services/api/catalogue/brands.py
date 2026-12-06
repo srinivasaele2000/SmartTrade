@@ -1,3 +1,4 @@
+import re
 from uuid import uuid4
 
 from django.db import connection, transaction
@@ -30,15 +31,25 @@ def one_edit_apart(left, right):
     return shorter[difference:] == longer[difference + 1:]
 
 
+PDF_LABEL_SUFFIX = re.compile(r'(?: (?:(?:demo )?catalogue|price list))+$', re.IGNORECASE)
+
+
+def catalogue_brand_name(value):
+    return PDF_LABEL_SUFFIX.sub('', ' '.join(value.split()))
+
+
 def brand_matches(name, brands):
-    name = name.strip()
-    tokens = normalized_name(name).split()
+    key = catalogue_brand_name(name).casefold()
+    tokens = normalized_name(key).split()
     if not tokens:
         return []
-    exact = [brand for brand in brands if brand.name.casefold() == name.casefold()]
+    exact = [brand for brand in brands if catalogue_brand_name(brand.name).casefold() == key]
     if exact:
-        return exact
-    labels = [(brand, normalized_name(brand.name).split()) for brand in brands if brand.name.strip()]
+        # Existing canonical records take precedence over legacy PDF labels.
+        canonical = [brand for brand in exact if ' '.join(brand.name.split()).casefold() == key]
+        return canonical or exact
+    labels = [(brand, normalized_name(catalogue_brand_name(brand.name)).split())
+              for brand in brands if brand.name.strip()]
     exact_normalized = [brand for brand, parts in labels if ''.join(parts) == ''.join(tokens)]
     if exact_normalized:
         return exact_normalized
@@ -77,7 +88,7 @@ class BrandProvisioningBlocked(serializers.ValidationError):
 
 @transaction.atomic
 def get_or_provision_verified_brand(brand_name: str, company_name: str | None = None, *, actor=None):
-    name = ' '.join(brand_name.split())
+    name = catalogue_brand_name(brand_name)
     if not normalized_name(name):
         raise BrandProvisioningBlocked({'brand_name': 'Enter a brand name containing letters or numbers.'})
     # Serialize provisioning itself so alternate spellings cannot create parallel owners.

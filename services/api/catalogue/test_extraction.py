@@ -1611,6 +1611,29 @@ class CatalogueExtractionTests(TestCase):
         self.document.refresh_from_db()
         self.assertEqual(self.document.resolved_brand.name, 'NEW LIGHTS')
 
+    def test_pdf_brand_suffixes_reuse_one_brand_on_upload_and_publish(self):
+        ids = []
+        for label in (' Anchor  by Panasonic Demo Catalogue ', 'ANCHOR BY PANASONIC', 'Anchor by Panasonic Price List'):
+            upload = self.client.post('/api/v1/admin/catalogues/', {
+                'title': 'Switchgear', 'brand_name': label, 'business_type': 'ELECTRICAL',
+                'file': SimpleUploadedFile('switches.pdf', self.content, content_type='application/pdf'),
+            }, format='multipart')
+            self.assertEqual(upload.status_code, 201, upload.data)
+            ids.append(CatalogueDocument.objects.get(key=upload.data['key']).resolved_brand_id)
+        self.assertEqual(len(set(ids)), 1)
+        brand = Brand.objects.get(pk=ids[0])
+        self.assertEqual(brand.name, 'Anchor by Panasonic')
+        self.document.brand_name = ' anchor by   panasonic CATALOGUE '
+        self.document.save(update_fields=['brand_name'])
+        draft = self.document.draft_items.create(page=1, name='Switch', product_code='ANCHOR-42')
+        result = self.client.post(self.base + 'drafts/commit/', {'rows': [{
+            'id': draft.pk, 'approved': True, 'name': draft.name, 'product_code': draft.product_code,
+            'category_id': self.association.category_id, 'price_per_unit': '42',
+        }]}, format='json')
+        self.assertEqual(result.status_code, 201, result.data)
+        self.assertEqual(Product.objects.get(code='ANCHOR-42').brand_category.brand_id, brand.pk)
+        self.assertEqual(Brand.objects.count(), 2)
+
     def test_commit_provisions_brand_for_legacy_pdf(self):
         self.document.brand_name = 'Unlisted Pipeworks'
         self.document.save(update_fields=['brand_name'])
