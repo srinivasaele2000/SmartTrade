@@ -5,6 +5,7 @@ export type LocalFileRecord = {
   ownerKey: string;
   displayName: string;
   title?: string;
+  brand?: string;
   mimeType: string;
   size: number;
   uri: string;
@@ -38,11 +39,14 @@ export function recordsFor(records: LocalFileRecord[], category: LocalFileCatego
   return records.filter(record => record.category === category && record.ownerKey === ownerKey).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+export const dealerCatalogueScope = (accountId: number, documentId: string) => `account-${accountId}-catalogue-${documentId}`;
+
 export const invoiceFileScope = (accountId: number, invoiceId: number) => `account-${accountId}-invoice-${invoiceId}`;
 
 export function offlineDocumentRecords(records: LocalFileRecord[], accountId: number) {
   return records.filter(record => record.mimeType === 'application/pdf' && (
-    record.category === 'catalogue_pdf' || (record.category === 'invoice' &&
+    (record.category === 'catalogue_pdf' && (!record.ownerKey.startsWith('account-') ||
+      record.ownerKey.startsWith(`account-${accountId}-catalogue-`))) || (record.category === 'invoice' &&
       record.ownerKey.startsWith(`account-${accountId}-invoice-`))
   )).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }

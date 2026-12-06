@@ -5,7 +5,7 @@ import { ApiClient, SessionRejected } from './api';
 import { account as loadAccount, type Account, type Tokens } from './auth';
 
 type ExpectedAccount = {role: Account['account_type']; mobile: string};
-type Session = { token: string | null; account: Account | null; restoring: boolean; requiresSignIn: boolean; message: string; establishSession: (issued: Tokens, expected?: ExpectedAccount) => Promise<Account>; clearSession: () => void; revalidateSession: () => void; signOut: () => Promise<void> };
+type Session = { token: string | null; account: Account | null; restoring: boolean; offline: boolean; requiresSignIn: boolean; message: string; establishSession: (issued: Tokens, expected?: ExpectedAccount) => Promise<Account>; clearSession: () => void; revalidateSession: () => void; signOut: () => Promise<void> };
 const Context = createContext<Session | null>(null);
 const SESSION_KEY = 'smarttrade.session.v1';
 type PersistedSession = { tokens: Tokens; account: Account };
@@ -143,11 +143,22 @@ export function SessionProvider({ api, children }: { api: ApiClient; children: R
     const timer = setInterval(() => void revalidate(), offline ? 15000 : 60000);
     const active = AppState.addEventListener('change',state=>{if(state==='active')void revalidate();});
     const reconnect = () => void revalidate();
-    if (Platform.OS === 'web') window.addEventListener('online', reconnect);
+    const disconnect = () => {
+      setOffline(true);
+      setMessage('You’re offline. Saved documents are still available.');
+    };
+    if (Platform.OS === 'web') {
+      window.addEventListener('online', reconnect);
+      window.addEventListener('offline', disconnect);
+      if (window.navigator?.onLine === false) disconnect();
+    }
     revalidationRunner.current=()=>void revalidate();
     return () => {
       cancelled = true; clearInterval(timer); active.remove();
-      if (Platform.OS === 'web') window.removeEventListener('online', reconnect);
+      if (Platform.OS === 'web') {
+        window.removeEventListener('online', reconnect);
+        window.removeEventListener('offline', disconnect);
+      }
       revalidationRunner.current=()=>{};
     };
   }, [session, api, clearSession, offline, enqueueStorage]);
@@ -163,7 +174,7 @@ export function SessionProvider({ api, children }: { api: ApiClient; children: R
       catch { if (revision === generation.current) setMessage('We couldn’t confirm sign-out online.'); }
     }
   }
-  return <Context.Provider value={{ token: session?.access ?? null, account, restoring, requiresSignIn, message, establishSession, clearSession, revalidateSession, signOut }}>{children}</Context.Provider>;
+  return <Context.Provider value={{ token: session?.access ?? null, account, restoring, offline, requiresSignIn, message, establishSession, clearSession, revalidateSession, signOut }}>{children}</Context.Provider>;
 }
 export function useSession() {
   const session = useContext(Context);

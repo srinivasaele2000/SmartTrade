@@ -129,6 +129,7 @@ class CatalogueDocument(models.Model):
     page_count = models.PositiveIntegerField(null=True, blank=True)
     last_extraction = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
     is_active = models.BooleanField(default=True)
 
     class Meta:

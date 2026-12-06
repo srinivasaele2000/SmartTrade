@@ -9,10 +9,12 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from rest_framework import serializers
 from rest_framework.parsers import JSONParser, MultiPartParser
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import AccountType, BusinessProfile
+from accounts.permissions import IsActiveAccount
 from companies.permissions import HasStaffPermission
 from .brands import BrandProvisioningBlocked, brand_metadata, get_or_provision_verified_brand
 from .media import IMAGE_TYPES, validate_file
@@ -129,6 +131,57 @@ class PublicCatalogueFile(PublicCatalogueVault):
         return serve(get_object_or_404(CatalogueDocument, key=key, is_active=True))
 
 
+
+class IsVerifiedCatalogueDealer(BasePermission):
+    message = 'Only verified dealers can access these catalogue PDFs.'
+
+    def has_permission(self, request, view):
+        return request.user.account_type == AccountType.BUSINESS and BusinessProfile.objects.filter(
+            account=request.user, verification_state='VERIFIED',
+        ).exists()
+
+
+class DealerDocumentMetadata(serializers.ModelSerializer):
+    id = serializers.UUIDField(source='key')
+    category_name = serializers.SerializerMethodField()
+    file_size = serializers.IntegerField(source='file_size_bytes')
+    download_url = serializers.SerializerMethodField()
+
+    def get_category_name(self, item):
+        if item.sub_category and item.sub_category != 'OTHER':
+            return item.sub_category.replace('_', ' ').title()
+        return item.get_business_type_display()
+
+    def get_download_url(self, item):
+        return reverse('vault-dealer-file', kwargs={'key': item.key})
+
+    class Meta:
+        model = CatalogueDocument
+        fields = ['id', 'title', 'brand_name', 'category_name', 'file_size', 'page_count', 'updated_at', 'download_url']
+
+
+def dealer_pdf_documents():
+    return CatalogueDocument.objects.filter(is_active=True, content_type='application/pdf').exclude(file='')
+
+
+class DealerCatalogueDocuments(APIView):
+    permission_classes = [IsActiveAccount, IsVerifiedCatalogueDealer]
+
+    def get(self, request):
+        query = dealer_pdf_documents().order_by('-updated_at', '-pk')
+        for term in request.query_params.get('brand', '').split():
+            query = query.filter(brand_name__icontains=term)
+        paginator = Pages()
+        return paginator.get_paginated_response(DealerDocumentMetadata(
+            paginator.paginate_queryset(query, request), many=True,
+        ).data)
+
+
+class DealerCatalogueFile(DealerCatalogueDocuments):
+    def get(self, request, key):
+        return serve(get_object_or_404(dealer_pdf_documents(), key=key))
+
+
 def provision_pdf_brand(item, actor):
     try:
         return get_or_provision_verified_brand(item.brand_name, actor=actor)
@@ -168,7 +221,7 @@ class StaffProvisionBrand(APIView):
         if document is not None:
             document.resolved_brand = brand
             document.brand_name = brand.name
-            document.save(update_fields=['resolved_brand', 'brand_name'])
+            document.save(update_fields=['resolved_brand', 'brand_name', 'updated_at'])
         return Response({'brand': brand_metadata(brand)})
 
 
@@ -227,7 +280,7 @@ class StaffCatalogueDocument(StaffCatalogueVault):
             item.resolved_brand = provision_pdf_brand(item, request.user)
             changes['resolved_brand'] = item.resolved_brand
         if changes:
-            item.save(update_fields=changes.keys())
+            item.save(update_fields=[*changes, 'updated_at'])
         return Response({**DocumentMetadata(item, context={'staff': True}).data,
                          'brand_ready': bool(item.resolved_brand_id)})
 

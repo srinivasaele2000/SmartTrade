@@ -1,11 +1,11 @@
 import {useRef, useState} from 'react';
 import {ActivityIndicator, Pressable, StyleSheet, Text, View} from 'react-native';
-import {ArrowLeft, ArrowRight, BagFilled, Calculator, Check, Grid, GridFilled, UserFilled, List, Layers, Messages, Minus, Receipt, Download, Edit3, Eye, FilePlus2, LogOut, Plus, RefreshCw, Save, Search, Send, ShoppingBag, Trash2, User, X, type TradeIcon} from './icons';
+import {ArrowLeft, ArrowRight, BagFilled, Calculator, Check, CloudOffline, FileText, Grid, GridFilled, UserFilled, List, Layers, Messages, Minus, Receipt, Download, Edit3, Eye, FilePlus2, LogOut, Plus, RefreshCw, Save, Search, Send, ShoppingBag, Trash2, User, X, type TradeIcon} from './icons';
 import {trade} from './trade-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'destructive' | 'navigation';
-export type ButtonIcon = 'back' | 'next' | 'check' | 'download' | 'edit' | 'view' | 'file' | 'logout' | 'plus' | 'refresh' | 'save' | 'search' | 'send' | 'delete' | 'close' | 'browse' | 'account' | 'grid' | 'layers' | 'calculator' | 'receipt' | 'messages' | 'minus' | 'list';
-const icons: Record<ButtonIcon, TradeIcon> = {back:ArrowLeft,next:ArrowRight,check:Check,download:Download,edit:Edit3,view:Eye,file:FilePlus2,logout:LogOut,plus:Plus,refresh:RefreshCw,save:Save,search:Search,send:Send,delete:Trash2,close:X,browse:ShoppingBag,account:User,grid:Grid,layers:Layers,calculator:Calculator,receipt:Receipt,messages:Messages,minus:Minus,list:List};
+export type ButtonIcon = 'back' | 'next' | 'check' | 'download' | 'edit' | 'view' | 'file' | 'logout' | 'plus' | 'refresh' | 'save' | 'search' | 'send' | 'delete' | 'close' | 'browse' | 'account' | 'grid' | 'layers' | 'calculator' | 'receipt' | 'messages' | 'minus' | 'list' | 'catalogues' | 'offline-docs';
+const icons: Record<ButtonIcon, TradeIcon> = {back:ArrowLeft,next:ArrowRight,check:Check,download:Download,edit:Edit3,view:Eye,file:FilePlus2,logout:LogOut,plus:Plus,refresh:RefreshCw,save:Save,search:Search,send:Send,delete:Trash2,close:X,browse:ShoppingBag,account:User,grid:Grid,layers:Layers,calculator:Calculator,receipt:Receipt,messages:Messages,minus:Minus,list:List,catalogues:FileText,'offline-docs':CloudOffline};
 export const buttonPalette = {
   primary: {backgroundColor:trade.accent, borderColor:trade.accent, color:trade.onChrome},
   secondary: {backgroundColor:trade.surface, borderColor:trade.border, color:trade.info},

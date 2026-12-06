@@ -496,7 +496,7 @@ class CommitDrafts(StaffExtraction):
                     document.resolved_brand = brand
                     if input_data.validated_data.keys() & {'brand_id', 'company_id'}:
                         document.brand_name = brand.name
-                    document.save(update_fields=['resolved_brand', 'brand_name'])
+                    document.save(update_fields=['resolved_brand', 'brand_name', 'updated_at'])
                 brand_ids = {brand_id for brand_id, _ in code_rows}
                 lock_catalogue_brands(brand_ids)
                 existing = {}

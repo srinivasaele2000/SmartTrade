@@ -59,3 +59,5 @@ export const ImageIcon = ion('image-outline');
 export const Briefcase = ion('briefcase-outline');
 export const Building2 = ion('business-outline');
 export const ShieldCheck = ion('shield-checkmark-outline');
+
+export const CloudOffline = ion('cloud-offline-outline');

@@ -32,6 +32,43 @@ class CatalogueVaultTests(TestCase):
         return self.client.post(self.staff, {'file': file, 'business_type': business_type,
                                              'brand_name': 'Disposable brand', 'title': 'Catalogue sheet', **fields})
 
+    def test_dealer_list_and_download_require_verified_business_and_active_pdf(self):
+        dealer = make_account('+919800000082', 'BUSINESS')
+        route = '/api/v1/catalogue/dealer/documents/'
+        pdf = CatalogueDocument.objects.create(
+            business_type='ELECTRICAL', sub_category='LIGHTING', brand_name='Sample Brand',
+            title='Lighting list', filename='Lighting.pdf', content_type='application/pdf',
+            page_count=5, file_size_bytes=8,
+            file=ContentFile(b'%PDF-1.4', name='Lighting.pdf'),
+        )
+        for mime, active in [('application/pdf', False), ('image/png', True)]:
+            CatalogueDocument.objects.create(
+                business_type='ELECTRICAL', title='Excluded', brand_name='Sample Brand',
+                filename='Excluded.pdf', content_type=mime, is_active=active, file_size_bytes=8,
+                file=ContentFile(b'%PDF-1.4', name='Excluded.pdf'),
+            )
+        download = f'{route}{pdf.key}/file/'
+        self.assertEqual(self.client.get(route).status_code, 401)
+        self.assertEqual(self.client.get(download).status_code, 401)
+        for account in (self.moderator, dealer):
+            self.client.force_authenticate(account)
+            self.assertEqual(self.client.get(route).status_code, 403)
+            self.assertEqual(self.client.get(download).status_code, 403)
+        dealer.business_profile.verification_state = 'VERIFIED'
+        dealer.business_profile.save()
+        result = self.client.get(route, {'brand': ' sample BRAND '})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.data['count'], 1)
+        row = result.data['results'][0]
+        self.assertEqual((row['id'], row['category_name'], row['file_size'], row['page_count'], row['download_url']),
+                         (str(pdf.key), 'Lighting', 8, 5, download))
+        self.assertTrue(row['updated_at'])
+        response = self.client.get(download)
+        self.assertEqual(response.headers['Content-Type'], 'application/pdf')
+        self.assertEqual(b''.join(response.streaming_content), b'%PDF-1.4')
+        for excluded in CatalogueDocument.objects.exclude(pk=pdf.pk):
+            self.assertEqual(self.client.get(f'{route}{excluded.key}/file/').status_code, 404)
+
     def test_document_search_composes_with_taxonomy_before_pagination(self):
         for name, brand, business_type, sub_category, is_active in (
             ('General.pdf', 'Skipper', 'ELECTRICAL', 'LIGHTING', True),

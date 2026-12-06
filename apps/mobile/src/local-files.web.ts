@@ -58,9 +58,9 @@ function status(record: LocalFileRecord) {
   return {...record, exists: true};
 }
 
-function saveFile(blob: Blob, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, title?: string) {
+function saveFile(blob: Blob, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, title?: string, brand?: string) {
   const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
-  const record: LocalFileRecord = {id, category, ownerKey, displayName: name, mimeType, size: blob.size, uri: prefix + id, createdAt: new Date().toISOString(), title};
+  const record: LocalFileRecord = {id, category, ownerKey, displayName: name, mimeType, size: blob.size, uri: prefix + id, createdAt: new Date().toISOString(), title, brand};
   return write(store => { store.add({record, blob}); }).then(() => record);
 }
 
@@ -104,14 +104,14 @@ export function downloadApiFile(base: string, reference: string, headers: Record
   return downloadLocalFile(resolveApiFileUrl(base, reference), headers, name, category, ownerKey, mimeType);
 }
 
-export async function downloadLocalFile(url: string, headers: Record<string, string>, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, title?: string) {
+export async function downloadLocalFile(url: string, headers: Record<string, string>, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, title?: string, brand?: string) {
   const existing = (await localFiles(category, ownerKey)).find(record => record.displayName === name);
   if (existing) return existing;
   const response = await fetch(url, {headers, redirect: 'error'});
   if (!response.ok) throw new ApiError(`File download failed (${response.status}).`, response.status);
   const blob = await response.blob();
   if (!blob.size || blob.type.split(';')[0] !== mimeType) throw new Error('The requested document could not be downloaded.');
-  return saveFile(blob, name, category, ownerKey, mimeType, title);
+  return saveFile(blob, name, category, ownerKey, mimeType, title, brand);
 }
 
 export async function deleteLocalFile(record: LocalFileRecord) {

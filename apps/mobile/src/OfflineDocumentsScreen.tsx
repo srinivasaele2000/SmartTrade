@@ -10,7 +10,7 @@ import {fileSizeLabel, offlineDocumentTitle, type LocalFileStatus} from './local
 import {deleteLocalFile, offlineDocuments} from './local-files';
 import {openLocalPdf} from './open-local-pdf';
 
-export default function OfflineDocumentsScreen({accountId}: {accountId: number}) {
+export default function OfflineDocumentsScreen({accountId, onFilesChanged}: {accountId: number; onFilesChanged?: () => void}) {
   const {bottom} = useSafeAreaInsets();
   const [files, setFiles] = useState<LocalFileStatus[]>([]);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
@@ -47,7 +47,7 @@ export default function OfflineDocumentsScreen({accountId}: {accountId: number})
       {text: 'Cancel', style: 'cancel'},
       {text: 'Remove', style: 'destructive', onPress: () => {
         setBusy(true); setActionError('');
-        void deleteLocalFile(file).then(refresh).catch(() => {
+        void deleteLocalFile(file).then(() => {onFilesChanged?.(); return refresh();}).catch(() => {
           setActionError('We couldn’t remove this copy. Please try again.');
           void refresh();
         }).finally(() => setBusy(false));
@@ -79,9 +79,10 @@ export default function OfflineDocumentsScreen({accountId}: {accountId: number})
           <Text style={styles.tag}>{file.category === 'invoice' ? 'Invoice PDF' : 'Catalogue PDF'}</Text>
         </View>
         <Text style={styles.heading}>{offlineDocumentTitle(file)}</Text>
+        {!!file.brand && <Text style={styles.tag}>{file.brand}</Text>}
         <Text style={{color: trade.ink}}>{file.exists ? fileSizeLabel(file.size) : 'File missing'} · Saved {istDateTime(file.createdAt)}</Text>
         <View style={styles.row}>
-          <Button variant="primary" icon="view" title="Open" accessibilityLabel={`Open ${offlineDocumentTitle(file)}`}
+          <Button variant="primary" icon="view" title="Open Offline" accessibilityLabel={`Open ${offlineDocumentTitle(file)}`}
             disabled={busy || !file.exists} onPress={() => open(file)} />
           <Button variant="secondary" icon="delete" title="Remove" accessibilityLabel={`Remove ${offlineDocumentTitle(file)}`}
             disabled={busy} onPress={() => remove(file)} />

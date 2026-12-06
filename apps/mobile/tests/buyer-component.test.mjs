@@ -90,6 +90,8 @@ function moduleWith(states, account = null, screen, scheme = 'light', flags = fe
     './src/workforce-profile': workforce,
     './src/EnquiryWorkspace': { default: () => React.createElement('div', {}, 'Enquiry workspace fixture') },
     './src/OrderWorkspace': { default: () => React.createElement('div', {}, 'Order workspace fixture') },
+    './src/DealerVaultScreen': { default: () => null },
+    './src/local-files': { offlineDocuments: async () => [] },
     './src/OfflineDocumentsScreen': { default: () => null },
     './src/DemoRoleSwitcher': { default: () => null },
     './src/demo-roles': demoRoles,

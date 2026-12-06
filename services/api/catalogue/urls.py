@@ -11,6 +11,8 @@ urlpatterns = [
     path('catalogue/items/', items.CatalogueItems.as_view()),
     path('catalogue/items/<int:pk>/', items.CatalogueItemDetail.as_view()),
     path('catalogue/items/options/', items.ItemOptions.as_view()),
+    path('catalogue/dealer/documents/', vault.DealerCatalogueDocuments.as_view()),
+    path('catalogue/dealer/documents/<uuid:key>/file/', vault.DealerCatalogueFile.as_view(), name='vault-dealer-file'),
     path('catalogues/', vault.PublicCatalogueVault.as_view()),
     path('catalogues/<uuid:key>/file/', vault.PublicCatalogueFile.as_view(), name='vault-public-file'),
     path('catalogue/vault/inspect-file/', vault.StaffInspectCatalogueFile.as_view()),

@@ -120,7 +120,7 @@ export async function importLocalFile(input: { uri: string; name: string; mimeTy
 export function downloadApiFile(base:string, reference:string, headers:Record<string,string>, name:string, category:LocalFileCategory, ownerKey:string, mimeType:string) {
   return downloadLocalFile(resolveApiFileUrl(base,reference),headers,name,category,ownerKey,mimeType);
 }
-export async function downloadLocalFile(url: string, headers: Record<string, string>, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, title?: string) {
+export async function downloadLocalFile(url: string, headers: Record<string, string>, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, title?: string, brand?: string) {
   const existing = recordsFor(await readAll(), category, ownerKey).find(record => record.displayName === name);
   if (existing && (await FileSystem.getInfoAsync(existing.uri)).exists) return existing;
   await ensureStorage(); await availableFor(1);
@@ -131,7 +131,7 @@ export async function downloadLocalFile(url: string, headers: Record<string, str
     const info = await FileSystem.getInfoAsync(uri);
     const size = info.exists && 'size' in info && typeof info.size === 'number' ? info.size : 0;
     if (!size) throw new Error('The downloaded file is empty.');
-    const record: LocalFileRecord = { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, category, ownerKey, displayName: name, mimeType, size, uri, createdAt: new Date().toISOString(), title };
+    const record: LocalFileRecord = { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, category, ownerKey, displayName: name, mimeType, size, uri, createdAt: new Date().toISOString(), title, brand };
     return await addRecord(record, true);
   }
   catch (error) { await FileSystem.deleteAsync(uri, { idempotent: true }); throw error; }
