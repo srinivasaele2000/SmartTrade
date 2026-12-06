@@ -90,14 +90,98 @@ export function query(filters: Record<string, string | undefined>, page: number)
 const connectionMessage = 'Unable to connect right now. Please check your internet or try again in a moment.';
 const setupMessage = 'SmartTrade can’t connect with this app setup. Please contact support.';
 
+type SessionTokens = {access: string; refresh: string};
+type ManagedSession = {
+  handle: string;
+  tokens: SessionTokens;
+  persist: (tokens: SessionTokens) => Promise<void>;
+  reject: () => void;
+  pending?: Promise<string>;
+};
+
+export class SessionRejected extends ApiError {
+  constructor() { super('Please sign in again to continue.', 401); }
+}
+
 export class ApiClient {
   base: string;
   transport: typeof fetch;
+  private session?: ManagedSession;
   constructor(base: string, transport: typeof fetch = (...args) => fetch(...args)) {
     this.base = base.replace(/\/+$/, '');
     this.transport = transport;
   }
+  manageSession(tokens: SessionTokens, persist: ManagedSession['persist'], reject: ManagedSession['reject']) {
+    this.session = {handle: tokens.access, tokens, persist, reject};
+  }
+
+  clearSession() {
+    const tokens = this.session?.tokens;
+    this.session = undefined;
+    return tokens;
+  }
+
+  currentAccess(handle: string) {
+    return this.session?.handle === handle ? this.session.tokens.access : handle;
+  }
+
+  private renew(session: ManagedSession) {
+    if (!session.pending) {
+      session.pending = (async () => {
+        try {
+          if (!session.tokens.refresh) throw new SessionRejected();
+          const data = await this.post('/auth/refresh', {refresh: session.tokens.refresh}) as Partial<SessionTokens>;
+          if (!data?.access || typeof data.access !== 'string' ||
+              (data.refresh !== undefined && (typeof data.refresh !== 'string' || !data.refresh))) {
+            throw new ApiError('Could not confirm session renewal. Try again.');
+          }
+          if (this.session !== session) throw new SessionRejected();
+          session.tokens = {access: data.access, refresh: data.refresh ?? session.tokens.refresh};
+          await session.persist(session.tokens);
+          return data.access;
+        } catch (error) {
+          if (error instanceof ApiError && (error.status === 401 ||
+              (error.status === 400 && (error.code === 'INVALID_TOKEN' || error.code === 'token_not_valid' ||
+                /token is (invalid|expired)|invalid or expired token/i.test(error.message))))) {
+            if (this.session === session) {
+              this.clearSession();
+              session.reject();
+            }
+            throw new SessionRejected();
+          }
+          throw error;
+        }
+      })().finally(() => { session.pending = undefined; });
+    }
+    return session.pending;
+  }
+
+  async withSession<T>(handle: string | undefined, request: (access: string | undefined) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    const session = handle && this.session?.handle === handle ? this.session : undefined;
+    const sent = session?.tokens.access ?? handle;
+    try {return await request(sent);}
+    catch (error) {
+      if (!session || !(error instanceof ApiError) || error.status !== 401) throw error;
+      if (this.session !== session) throw new SessionRejected();
+      const access = sent !== session.tokens.access ? await (session.pending ?? session.tokens.access) : await this.renew(session);
+      if (signal?.aborted) throw new ApiError('Request cancelled.');
+      if (this.session !== session) throw new SessionRejected();
+      try {return await request(access);}
+      catch (retryError) {
+        // A protected endpoint can reject a valid session. Only refresh rejection ends it.
+        if (retryError instanceof ApiError && retryError.status === 401) {
+          throw new ApiError('SmartTrade could not confirm your access. Try again.');
+        }
+        throw retryError;
+      }
+    }
+  }
+
   async get(path: string, signal?: AbortSignal, token?: string, init: RequestInit = {}): Promise<unknown> {
+    return this.withSession(token, access => this.request(path, signal, access, init), signal);
+  }
+
+  private async request(path: string, signal?: AbortSignal, token?: string, init: RequestInit = {}): Promise<unknown> {
     if (!this.base) throw new ApiError(setupMessage);
     let url: URL;
     try { url = new URL(this.base); } catch { throw new ApiError(setupMessage); }

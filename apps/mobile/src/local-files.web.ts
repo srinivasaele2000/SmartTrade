@@ -1,3 +1,4 @@
+import {ApiError} from './api';
 import {resolveApiFileUrl} from './api-file-url';
 import {offlineDocumentRecords, recordsFor, type LocalFileCategory, type LocalFileRecord} from './local-file-model';
 
@@ -107,7 +108,7 @@ export async function downloadLocalFile(url: string, headers: Record<string, str
   const existing = (await localFiles(category, ownerKey)).find(record => record.displayName === name);
   if (existing) return existing;
   const response = await fetch(url, {headers, redirect: 'error'});
-  if (!response.ok) throw new Error(`File download failed (${response.status}).`);
+  if (!response.ok) throw new ApiError(`File download failed (${response.status}).`, response.status);
   const blob = await response.blob();
   if (!blob.size || blob.type.split(';')[0] !== mimeType) throw new Error('The requested document could not be downloaded.');
   return saveFile(blob, name, category, ownerKey, mimeType, title);

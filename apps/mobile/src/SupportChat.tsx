@@ -6,7 +6,7 @@ import * as files from 'expo-file-system/legacy';
 import {File as NativeFile} from 'expo-file-system';
 import {Button} from './Button';
 import {StickyBottomBar} from './StickyBottomBar';
-import {type ApiClient} from './api';
+import {ApiError, type ApiClient} from './api';
 import {istDateTime} from './india';
 import {openLocalPdf} from './open-local-pdf';
 import {pickBrowserFile} from './pick-browser-file';
@@ -143,12 +143,14 @@ export default function SupportChat({api, token}: {api: ApiClient; token: string
   async function openPdf(id: number) {
     setError('');
     const uri = api.base + base + `attachments/${id}/`;
-    const headers = {Authorization: `Bearer ${token}`};
     let local: string | undefined;
     try {
       if (Platform.OS === 'web') {
-        const response = await fetch(uri, {headers});
-        if (!response.ok) throw new Error('Could not download this PDF.');
+        const response = await api.withSession(token, async access => {
+          const result = await fetch(uri, {headers: {Authorization: `Bearer ${access}`}});
+          if (!result.ok) throw new ApiError('Could not download this PDF.', result.status);
+          return result;
+        });
         const objectUrl = URL.createObjectURL(await response.blob());
         const link = document.createElement('a');
         link.href = objectUrl;
@@ -159,8 +161,11 @@ export default function SupportChat({api, token}: {api: ApiClient; token: string
       }
       if (!files.cacheDirectory) throw new Error('Local storage is unavailable.');
       local = files.cacheDirectory + `support-${id}-${Date.now()}.pdf`;
-      const result = await files.downloadAsync(uri, local, {headers});
-      if (result.status !== 200) throw new Error('Could not download this PDF.');
+      const destination = local;
+      await api.withSession(token, async access => {
+        const result = await files.downloadAsync(uri, destination, {headers: {Authorization: `Bearer ${access}`}});
+        if (result.status !== 200) throw new ApiError('Could not download this PDF.', result.status);
+      });
       await openLocalPdf(local);
     } catch (e) {setError(e instanceof Error ? e.message : 'Could not open the PDF.');}
     finally {if (local) await files.deleteAsync(local, {idempotent: true}).catch(() => {});}
@@ -175,7 +180,7 @@ export default function SupportChat({api, token}: {api: ApiClient; token: string
       {messages.map(message => <View key={message.id} style={[s.bubble, message.sender_role === 'dealer' && s.mine]}>
         {!!message.body && <Text style={s.body}>{message.body}</Text>}
         {message.attachment_type === 'image' && <Image accessibilityLabel={message.attachment_name} style={s.image}
-          source={{uri: api.base + base + `attachments/${message.id}/`, headers: {Authorization: `Bearer ${token}`}}}
+          source={{uri: api.base + base + `attachments/${message.id}/`, headers: {Authorization: `Bearer ${api.currentAccess(token)}`}}}
           cachePolicy="none" contentFit="contain" />}
         {message.attachment_type === 'pdf' && <Button variant="secondary" title={`PDF · ${message.attachment_name} · ${Math.max(1, Math.round((message.attachment_size ?? 0) / 1024))} KB`}
           onPress={() => void openPdf(message.id)} />}

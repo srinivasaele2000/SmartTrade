@@ -163,8 +163,8 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   }
 
   function savePdf(path: string, name: string, scope: string) {
-    return downloadLocalFile(api.base + path, {Authorization: 'Bearer ' + token},
-      name + '.pdf', 'invoice', 'account-' + accountId + '-invoice-' + scope, 'application/pdf');
+    return api.withSession(token, access => downloadLocalFile(api.base + path, {Authorization: 'Bearer ' + access},
+      name + '.pdf', 'invoice', 'account-' + accountId + '-invoice-' + scope, 'application/pdf'));
   }
 
   async function openPdf(path: string, name: string, scope: string) {

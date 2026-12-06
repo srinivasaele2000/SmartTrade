@@ -1,3 +1,4 @@
+import {ApiError} from './api';
 import * as FileSystem from 'expo-file-system/legacy';
 import { File } from 'expo-file-system';
 import {resolveApiFileUrl} from './api-file-url';
@@ -126,7 +127,7 @@ export async function downloadLocalFile(url: string, headers: Record<string, str
   const uri = destination(category, name);
   try {
     const result = await FileSystem.downloadAsync(url, uri, { headers });
-    if (result.status !== 200) throw new Error(`File download failed (${result.status}).`);
+    if (result.status !== 200) throw new ApiError(`File download failed (${result.status}).`, result.status);
     const info = await FileSystem.getInfoAsync(uri);
     const size = info.exists && 'size' in info && typeof info.size === 'number' ? info.size : 0;
     if (!size) throw new Error('The downloaded file is empty.');
