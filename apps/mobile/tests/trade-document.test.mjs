@@ -12,8 +12,8 @@ const base = {
   'react/jsx-runtime': {jsx, jsxs: jsx, Fragment: 'fragment'}, 'react-native': native,
   './india': india, './trade-theme': theme, './Button': {Button: props => jsx('Button', props)},
 };
-function load(file, imports) {
-  const source = readFileSync(new URL('../src/' + file + '.tsx', import.meta.url), 'utf8');
+function load(file, imports, extension = '.tsx') {
+  const source = readFileSync(new URL('../src/' + file + extension, import.meta.url), 'utf8');
   const code = ts.transpileModule(source, {compilerOptions: {
     module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022,
   }}).outputText;
@@ -30,29 +30,39 @@ function flatten(tree) {
 }
 const text = nodes => nodes.filter(node => node.type === 'text').map(node => node.props.value).join(' ').replace(/\s+/g, ' ');
 const documents = load('TradeDocument', base);
+const customerPdf = load('customer-estimate-pdf', {
+  './dealer-estimates': estimates, './india': india, './TradeDocument': documents,
+}, '.ts');
 const product = {product: 42, product_name: 'ZIVA 6A Switch', product_code: '68001',
   hsn_sac_code: '8536', unit_price: '100.0000', quantity: '2'};
 
-test('estimate builder renders a tax grid and recalculates when draft quantity changes', () => {
-  const state = ['Estimate', false, [product]];
+function estimateScreen(state, overrides = {}, api = {}) {
   let index = 0;
-  const react = {useEffect: () => {}, useCallback: callback => callback, useState(initial) {
+  const react = {useEffect: () => {}, useRef: current => ({current}), useCallback: callback => callback, useState(initial) {
     const slot = index++;
     if (!(slot in state)) state[slot] = initial;
     return [state[slot], value => {state[slot] = typeof value === 'function' ? value(state[slot]) : value;}];
   }};
   const {default: Screen} = load('DealerEstimateScreen', {
-    ...base, react, './TradeDocument': documents, './dealer-estimates': estimates,
+    ...base, react, './TradeDocument': documents, './dealer-estimates': estimates, './customer-estimate-pdf': customerPdf,
+    './platform-alert': {showAlert: (title, message) => assert.fail(title + ': ' + message)},
     './DealerWorkerContactsScreen': {onboardingStyles: {}},
     './GeneralItems': {default: () => null},
     'react-native-safe-area-context': {useSafeAreaInsets: () => ({bottom: 0})},
     './useDebouncedSearch': {useDebouncedSearch: () => ({text: '', query: ''})},
     './useHistoryPage': {useHistoryPage: () => ({state: {status: 'ready', data: {results: []}}})},
+    './CatalogueBrowseCards': {CatalogueGrid: ({items, render}) => items.map(render), ProductGridCard: ({children}) => children},
+    './DealerCatalogueBrowser': {default: ({renderItems}) => renderItems([{id: 42, name: 'ZIVA 6A Switch', price_per_unit: '100'}], 'grid')},
     './HistoryPager': {HistoryPager: () => null}, './StickyBottomBar': {StickyBottomBar: ({children}) => children},
+    ...overrides,
   });
-  const render = () => {index = 0; return flatten(Screen({api: {}, token: '', accountId: 1}));};
+  return () => {index = 0; return flatten(Screen({api, token: '', accountId: 1}));};
+}
+
+test('estimate builder renders a tax grid and recalculates when draft quantity and item discount change', () => {
+  const render = estimateScreen(['Estimate', false, [product]]);
   let view = render();
-  assert.match(text(view), /# Item Description & Code Qty Rate \(₹\) GST % Amount \(₹\)/);
+  assert.match(text(view), /# Item Description & Code Qty Rate \(₹\) Discount GST % Amount \(₹\)/);
   assert.match(text(view), /Total Qty \/ Item Subtotal 2 ₹200\.00/);
   view.find(node => node.props.accessibilityLabel === 'GST rate percentage').props.onChangeText('18');
   view = render();
@@ -60,6 +70,10 @@ test('estimate builder renders a tax grid and recalculates when draft quantity c
   const updated = text(render());
   assert.match(updated, /Total Qty \/ Item Subtotal 3 ₹300\.00/);
   assert.match(updated, /CGST ₹27\.00 SGST ₹27\.00 Grand Total \(₹\) ₹354\.00/);
+  render().find(node => node.props.accessibilityLabel === 'Discount for ZIVA 6A Switch').props.onChangeText('10');
+  const discounted = text(render());
+  assert.match(discounted, /₹90\.00/);
+  assert.match(discounted, /Grand Total \(₹\) ₹318\.60/);
   assert.equal(documents.amountInWords('1234567.25'), 'Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven and Twenty Five Paise Only');
 });
 
@@ -92,11 +106,12 @@ test('product grid adapts from two to five columns and preserves the product act
     apiBase: '/api/v1', image: item.id ? null : '/media/catalogue/switch',
     children: jsx('Button', {title: '+ Add', onPress: () => {added = item.id;}}),
   });
-  const grid = CatalogueGrid({items, render});
-  assert.deepEqual([320, 640, 1040, 1440].map(catalogueColumns), [2, 3, 4, 5]);
-  assert.equal(grid.props.children.length, 5);
-  assert.deepEqual(grid.props.children.map(row => row.props.children.flat().length), [2, 2, 2, 2, 2]);
-  assert.equal(grid.props.children[4].props.children[0].length, 1);
+  const grid = CatalogueGrid({items, render, productGrid: true});
+  assert.deepEqual([320, 640, 1040, 1440].map(width => catalogueColumns(width, true)), [2, 3, 4, 5]);
+  assert.deepEqual([340, 360, 390, 412, 430].map(width => catalogueColumns(width, true)), [4, 4, 4, 4, 4]);
+  assert.equal(grid.props.children.length, 3);
+  assert.deepEqual(grid.props.children.map(row => row.props.children.flat().length), [4, 4, 4]);
+  assert.equal(grid.props.children[2].props.children[0].length, 1);
   const nodes = flatten(grid);
   assert.match(text(nodes), /Anchor Modular switch Code SKU-22 HSN 8536 ₹50.00/);
   assert.equal(media[0].reference, '/media/catalogue/switch');
@@ -104,4 +119,45 @@ test('product grid adapts from two to five columns and preserves the product act
   assert.equal(media[1].gridBrand, 'Anchor');
   nodes.find(node => node.props.title === '+ Add').props.onPress();
   assert.equal(added, 0);
+});
+
+
+test('Add opens a keyboard-aware modal with an empty positive decimal quantity', () => {
+  const render = estimateScreen(['Items'], {'react-native': {...native, Platform: {OS: 'android'}, ScrollView: 'ScrollView',
+    Modal: 'Modal', TextInput: 'TextInput', View: 'View', Text: 'Text', KeyboardAvoidingView: 'KeyboardAvoidingView'}});
+  render().find(node => node.props.accessibilityLabel === 'Add ZIVA 6A Switch to estimate').props.onPress();
+  const nodes = render();
+  const input = nodes.find(node => node.props.accessibilityLabel === 'Quantity');
+  assert.equal(input.props.value, '');
+  assert.equal(input.props.autoFocus, true);
+  assert.equal(input.props.keyboardType, 'decimal-pad');
+  assert.equal(typeof nodes.find(node => node.type === 'Modal').props.onShow, 'function');
+  assert.equal(nodes.find(node => node.type === 'KeyboardAvoidingView').props.behavior, 'height');
+  assert.equal(nodes.find(node => node.props.title === 'Add to Estimate').props.disabled, true);
+  input.props.onChangeText('2.5');
+  assert.equal(render().find(node => node.props.title === 'Add to Estimate').props.disabled, false);
+});
+
+test('sticky Share PDF action generates and shares a native customer PDF', async () => {
+  const shared = [];
+  const fixture = {...product, discount_mode: 'PERCENT', discount_value: '10'};
+  const estimate = {id: 12, items: [fixture], totals: {sub_total: '180', taxable_amount: '180', total_amount: '180'},
+    customer_name: '', customer_mobile: '', discount_percentage: '0', gst_rate_percentage: '0', gst_type: 'CGST_SGST',
+    status: 'DRAFT', created_at: '2026-12-01T00:00:00Z'};
+  const render = estimateScreen(['Estimate', false, [fixture]], {
+    'react-native': new Proxy({Platform: {OS: 'android'}}, {get: (value, key) => value[key] ?? native[key]}),
+    './useHistoryPage': {useHistoryPage: () => ({state: {status: 'ready', data: {results: []}}, refresh() {}})},
+    './StickyBottomBar': {StickyBottomBar: ({children}) => jsx('Footer', {children})},
+    'expo-print': {printToFileAsync: async ({html}) => {
+      assert.match(html, /90\.00/);
+      assert.doesNotMatch(html, /Discount/);
+      return {uri: 'file:///estimate.pdf'};
+    }},
+    'expo-sharing': {isAvailableAsync: async () => true, shareAsync: async (...args) => {shared.push(args);}},
+  }, {post: async () => estimate});
+  const footer = render().find(node => node.type === 'Footer');
+  const share = flatten(footer).find(node => node.props.title === 'Share PDF');
+  assert.equal(share.props.disabled, false);
+  await share.props.onPress();
+  assert.deepEqual(shared, [['file:///estimate.pdf', {mimeType: 'application/pdf', UTI: 'com.adobe.pdf'}]]);
 });

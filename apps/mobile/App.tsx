@@ -213,7 +213,7 @@ export function CatalogueScreen({open, active = true, nearby, openSupport}: {ope
           filters.search ? `No products found for “${filters.search}”. Check the spelling or adjust your filters.`
             : 'No products match these filters. Clear filters or browse another category.'
         }</Text></View>}
-        <CatalogueGrid label="Catalogue products" items={productPage.results} render={product => <ProductBrowseCard product={product} apiBase={api.base}
+        <CatalogueGrid productGrid label="Catalogue products" items={productPage.results} render={product => <ProductBrowseCard product={product} apiBase={api.base}
           availability={facts?.get(product.id)} onOpen={() => open(product.id)} />} />
         <Pager page={page} {...productPage} onPage={setPage} />
       </>}

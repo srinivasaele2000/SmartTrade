@@ -1,4 +1,4 @@
-import {rounded, rupees, scaled, type Estimate} from './dealer-estimates';
+import {estimateNetRate, rounded, rupees, scaled, type Estimate} from './dealer-estimates';
 import {istDateTime} from './india';
 import {amountInWords} from './TradeDocument';
 
@@ -10,7 +10,7 @@ export function customerPdfHtml(estimate: Estimate, number: string, kind: string
   const legacyPercent = scaled(estimate.discount_percentage, 2);
   let subtotal = 0n;
   const rows = estimate.items.map((line, index) => {
-    const base = scaled(line.net_unit_rate ?? line.unit_price, 4);
+    const base = scaled(line.net_unit_rate ?? estimateNetRate(line), 4);
     const net = legacyPercent ? rounded(base * (10000n - legacyPercent), 1000000n) * 100n : base;
     const amount = rounded(net * scaled(line.quantity, 3), 100000n);
     subtotal += amount;

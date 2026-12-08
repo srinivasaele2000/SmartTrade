@@ -44,7 +44,7 @@ export function DocumentHeader({kind, number, status, date, party, meta, childre
   </View>;
 }
 
-export type DocumentLine = {id: number; name: string; code?: string; hsn?: string; general?: boolean; quantity: string;
+export type DocumentLine = {id: number; name: string; code?: string; hsn?: string; general?: boolean; quantity: string; discount?: string;
   unit?: string; rate: string; gst?: string; amount: string};
 const widths = [26, 152, 56, 70, 48, 84];
 
@@ -58,33 +58,36 @@ function totalQuantity(lines: DocumentLine[]) {
   return String(total / 10000n) + (fraction ? '.' + fraction : '');
 }
 
-export function DocumentTable({lines, subtotal, editQuantity, editPrice}: {
+export function DocumentTable({lines, subtotal, editQuantity, editRate, editDiscount, showDiscount = false}: {
   lines: DocumentLine[]; subtotal: string; editQuantity?: (line: DocumentLine) => ReactNode;
-  editPrice?: (line: DocumentLine) => ReactNode;
+  editRate?: (line: DocumentLine) => ReactNode;
+  editDiscount?: (line: DocumentLine) => ReactNode; showDiscount?: boolean;
 }) {
   const cell = (index: number, content: ReactNode) =>
-    <View key={index} style={[styles.cell, {width: index === 2 && editQuantity ? 112 : widths[index]},
+    <View key={index} style={[styles.cell, {width: index === 2 && editQuantity ? 112 : (index === 6 ? 80 : widths[index])},
       index === 1 && styles.description, index === 0 && styles.center, index > 1 && styles.numericCell]}>{content}</View>;
   const label = (value: string, bold = false) => <Text style={[styles.numeric, bold && styles.bold]}>{value}</Text>;
   return <ScrollView horizontal keyboardShouldPersistTaps="handled" accessibilityLabel="Line items table">
     <View style={styles.frame}>
       <View style={[styles.tableRow, styles.tableHeader]}>
-        {['#', 'Item Description & Code', 'Qty', 'Rate (₹)', 'GST %', 'Amount (₹)'].map((heading, index) => cell(index, label(heading, true)))}
+        {['#', 'Item Description & Code', 'Qty', 'Rate (₹)'].map((heading, index) => cell(index, label(heading, true)))}
+        {showDiscount && cell(6, label('Discount', true))}
+        {cell(4, label('GST %', true))}{cell(5, label('Amount (₹)', true))}
       </View>
       {lines.map((line, index) => <View key={line.id} style={[styles.tableRow, index % 2 === 1 && styles.zebra]}>
         {cell(0, label(String(index + 1)))}
         {cell(1, <><Text style={tradeType.row}>{line.name}</Text>
           {line.general && <Text style={tradeType.meta}>General</Text>}
-          {editPrice?.(line)}
           {(line.code || line.hsn) && <Text style={tradeType.meta}>{[line.code && 'Code: ' + line.code, line.hsn && 'HSN: ' + line.hsn].filter(Boolean).join(' | ')}</Text>}</>)}
         {cell(2, editQuantity ? editQuantity(line) : label([line.quantity, line.unit].filter(Boolean).join(' ')))}
-        {cell(3, label(inr(line.rate)))}
+        {cell(3, <>{label(inr(line.rate))}{editRate?.(line)}</>)}
+        {showDiscount && cell(6, editDiscount ? editDiscount(line) : label(line.discount ?? '—'))}
         {cell(4, label(line.gst === undefined ? '—' : line.gst + '%'))}
         {cell(5, label(inr(line.amount), true))}
       </View>)}
       <View style={[styles.tableRow, styles.tableHeader]}>
         {cell(0, null)}{cell(1, label('Total Qty / Item Subtotal', true))}
-        {cell(2, label(totalQuantity(lines), true))}{cell(3, null)}{cell(4, null)}{cell(5, label(inr(subtotal), true))}
+        {cell(2, label(totalQuantity(lines), true))}{cell(3, null)}{showDiscount && cell(6, null)}{cell(4, null)}{cell(5, label(inr(subtotal), true))}
       </View>
     </View>
   </ScrollView>;

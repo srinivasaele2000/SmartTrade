@@ -1,6 +1,6 @@
 import {showAlert} from './platform-alert';
-import {useCallback, useEffect, useState} from 'react';
-import {ActivityIndicator, Platform, Share, Modal, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {useCallback, useEffect, useRef, useState, type ComponentRef} from 'react';
+import {ActivityIndicator, KeyboardAvoidingView, Platform, Share, Modal, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
@@ -44,7 +44,8 @@ function financialFields(totals: Estimate['totals'], mode: Estimate['gst_type'])
 function documentLines(items: EstimateLine[], amounts: string[], rate: string) {
   return items.map((line, index) => ({
     id: estimateLineKey(line), name: line.product_name, code: line.product_code, hsn: line.hsn_sac_code, general: Boolean(line.dealer_custom_item),
-    quantity: line.quantity, rate: estimateNetRate(line), gst: rate, amount: amounts[index],
+    quantity: line.quantity, rate: estimateNetRate(line), discount: line.discount_mode === 'AMOUNT'
+      ? inr(line.discount_value ?? '0') + ' / unit' : (line.discount_value || '0') + '%', gst: rate, amount: amounts[index],
   }));
 }
 
@@ -66,7 +67,8 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   const [estimateListOnly, setEstimateListOnly] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState<CatalogueItem>();
-  const [quantity, setQuantity] = useState('1');
+  const [quantity, setQuantity] = useState('');
+  const quantityInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
   const loadBills = useCallback((page: number, signal: AbortSignal) => estimatePage<Bill>(api, billsPath, page, token, signal), [api, token]);
   const loadEstimates = useCallback((page: number, signal: AbortSignal) => estimatePage<Estimate>(api, estimatesPath, page, token, signal), [api, token]);
@@ -82,10 +84,14 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
     taxable_amount: totals.taxable, cgst_amount: totals.cgst, sgst_amount: totals.sgst, igst_amount: totals.igst,
   };
 
-  async function perform(action: () => Promise<void>) {
+  async function perform(action: () => Promise<void>, alertTitle?: string) {
     setBusy(true); setError(''); setMessage('');
     try {await action();}
-    catch (failure) {setError(failure instanceof Error ? failure.message : 'Could not complete this action.');}
+    catch (failure) {
+      const message = failure instanceof Error ? failure.message : 'Could not complete this action.';
+      setError(message);
+      if (alertTitle) showAlert(alertTitle, message);
+    }
     finally {setBusy(false);}
   }
 
@@ -120,6 +126,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
 
   function addItem() {
     if (finalized || !pending || !quantityPattern.test(quantity) || Number(quantity) <= 0) return;
+    if (items.length >= 100 && !items.some(row => row.product === pending.id)) return;
     const line: EstimateLine = {product: pending.id, product_name: pending.name, product_code: pending.product_code, hsn_sac_code: pending.hsn_sac_code,
       unit_price: pending.price_per_unit, quantity};
     setItems(current => current.some(row => row.product === line.product)
@@ -192,7 +199,10 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
       bill ? 'INVOICE' : 'ESTIMATE / QUOTATION', bill?.issued_at ?? estimate.created_at,
       bill?.snapshot.dealer_name, bill?.snapshot.dealer_gstin);
     if (Platform.OS === 'web') return printBrowserHtml(html);
-    if (!await Sharing.isAvailableAsync()) throw new Error('File sharing is unavailable on this device.');
+    if (!await Sharing.isAvailableAsync()) {
+      await Print.printAsync({html});
+      return;
+    }
     const file = await Print.printToFileAsync({html, width: 595, height: 842});
     await Sharing.shareAsync(file.uri, {mimeType: 'application/pdf', UTI: 'com.adobe.pdf'});
   }
@@ -210,12 +220,10 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   }
 
   return <View style={s.screen}>
-    <ScrollView stickyHeaderIndices={desktop ? undefined : [0]} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
-      {!desktop && <View style={itemStyles.header}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>{(['Items', 'General Items', 'Estimate', 'Bills'] as const).map(value =>
-        <Button key={value} variant="navigation" compact icon={value === 'Items' ? 'grid' : value === 'General Items' ? 'layers' : value === 'Estimate' ? 'calculator' : 'receipt'}
-          badge={value === 'Estimate' ? items.length : undefined} displayTitle={value === 'Estimate' ? 'Estimate' : undefined} selected={tab === value} disabled={busy}
-          title={value === 'Items' ? 'Catalog Items' : value === 'Estimate' ? 'Estimate (' + items.length + ' items)' : value === 'Bills' ? 'Invoices' : value} onPress={() => changeTab(value)} />)}</ScrollView>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+      {!desktop && tab === 'Items' && <View style={itemStyles.shortcut}>
+        <Button variant="secondary" compact icon="plus" title="General Item" disabled={busy}
+          onPress={() => {changeTab('General Items'); setAddingGeneral(true);}} />
       </View>}
       {error !== '' && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
       {message !== '' && <Text style={s.body} accessibilityLiveRegion="polite">{message}</Text>}
@@ -251,12 +259,12 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
               <Button variant="tertiary" gridIconOnly icon="plus" title="Increase quantity" disabled={busy || finalized}
                 accessibilityLabel={`Increase quantity of ${item.name}`} onPress={() => step(1)} />
             </View> : <Button variant="primary" compact icon="plus" title="+ Add" displayTitle="Add" disabled={busy || finalized}
-              accessibilityLabel={`Add ${item.name} to estimate`} onPress={() => {setPending(item); setQuantity('1');}} />}
+              accessibilityLabel={`Add ${item.name} to estimate`} onPress={() => {setPending(item); setQuantity('');}} />}
           </Card>;
         };
         return layout === 'billing'
           ? <View accessibilityLabel="Catalogue billing rows">{catalogueItems.map(item => <View key={item.id}>{render(item)}</View>)}</View>
-          : <CatalogueGrid label="Catalogue products" items={catalogueItems} render={render} />;
+          : <CatalogueGrid productGrid label="Catalogue products" items={catalogueItems} render={render} />;
       }} />}
       {tab === 'Estimate' && <>
         {!estimateListOnly && <>
@@ -286,7 +294,22 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
         {!!items.length && <>
           <DocumentTable lines={documentLines(items, items.map((line, index) => saved && !dirty ? line.line_total ?? totals.lines[index] : totals.lines[index]), rate)}
             subtotal={estimateAmounts.sub_total ?? totals.subtotal}
-            editPrice={editable ? line => {
+            showDiscount
+            editRate={editable ? line => {
+              const item = items.find(row => estimateLineKey(row) === line.id);
+              if (!item) return null;
+              return <>
+                {item.dealer_custom_item && <TextInput placeholderTextColor={trade.secondary} style={itemStyles.discountInput}
+                  accessibilityLabel={'Unit price for ' + item.product_name} keyboardType="decimal-pad" editable={!busy} value={item.unit_price}
+                  onChangeText={value => {
+                    if (!/^\d{0,10}(?:\.\d{0,2})?$/.test(value)) return;
+                    setItems(current => current.map(row => estimateLineKey(row) === line.id ? {...row, unit_price: value} : row));
+                    setDirty(true);
+                  }} />}
+                <Text style={tradeType.meta}>Base {inr(item.unit_price)}</Text>
+              </>;
+            } : undefined}
+            editDiscount={editable ? line => {
               const item = items.find(row => estimateLineKey(row) === line.id);
               if (!item) return null;
               const amountMode = item.discount_mode === 'AMOUNT';
@@ -295,15 +318,11 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
                 setDirty(true);
               };
               return <>
-                {item.dealer_custom_item && <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel={'Unit price for ' + item.product_name}
-                  keyboardType="decimal-pad" editable={!busy} value={item.unit_price}
-                  onChangeText={value => {if (/^\d{0,10}(?:\.\d{0,2})?$/.test(value)) change({unit_price: value});}} />}
-                <Text style={tradeType.meta}>Base {inr(item.unit_price)} · Net {inr(line.rate)}</Text>
                 <View style={s.row}>
                   <Button variant="secondary" compact title={amountMode ? '₹ / unit' : 'Disc %'} disabled={busy}
                     accessibilityLabel={'Change discount type for ' + item.product_name}
                     onPress={() => change({discount_mode: amountMode ? 'PERCENT' : 'AMOUNT', discount_value: '0'})} />
-                  <TextInput placeholderTextColor={trade.secondary} style={itemStyles.quantityInput} accessibilityLabel={'Discount for ' + item.product_name}
+                  <TextInput placeholderTextColor={trade.secondary} style={itemStyles.discountInput} accessibilityLabel={'Discount for ' + item.product_name}
                     keyboardType="decimal-pad" editable={!busy} value={item.discount_value ?? '0'}
                     onChangeText={value => {if (/^\d{0,14}(?:\.\d{0,2})?$/.test(value)) change({discount_value: value});}}
                     onBlur={() => {if (!item.discount_value) change({discount_value: '0'});}} />
@@ -358,9 +377,6 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
             })} />}
             <Button variant="secondary" icon="download" title="Download PDF" disabled={busy} onPress={() => perform(async () => {
               await openLocalPdf((await estimatePdf()).uri);
-            })} />
-            <Button variant="tertiary" title={Platform.OS === 'web' ? 'Save customer PDF' : 'Share PDF'} disabled={busy} onPress={() => perform(async () => {
-              await shareCustomerPdf(saved && !dirty ? saved : await save('DRAFT'));
             })} />
             <Button variant="tertiary" title="Print" disabled={busy} onPress={() => perform(async () => {
               await printSavedPdf((await estimatePdf()).uri);
@@ -430,18 +446,24 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
         <HistoryPager {...bills} disabled={busy} />
       </>)}
     </ScrollView>
-    {pending && <Modal visible transparent animationType="slide" onRequestClose={() => setPending(undefined)}
-      statusBarTranslucent navigationBarTranslucent>
-      <View style={{flex: 1, justifyContent: 'flex-end', backgroundColor: '#0008'}}>
-        <View accessibilityViewIsModal style={[s.card, {paddingBottom: bottom + 22}]}>
-          <Text accessibilityRole="header" style={s.label}>{pending.name}</Text>
-          <Text style={{color: trade.ink}}>Quantity</Text>
-          <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel="Quantity" keyboardType="decimal-pad" value={quantity} onChangeText={setQuantity} />
-          <Button variant="primary" title="Add to Estimate" onPress={addItem}
-            disabled={!quantityPattern.test(quantity) || Number(quantity) <= 0 || (!items.some(row => row.product === pending.id) && items.length >= 100)} />
-          <Button variant="tertiary" title="Cancel" onPress={() => setPending(undefined)} />
-        </View>
-      </View>
+    {active && pending && <Modal visible transparent animationType="slide" onRequestClose={() => setPending(undefined)}
+      onShow={() => {requestAnimationFrame(() => quantityInput.current?.focus());}}>
+      <KeyboardAvoidingView style={itemStyles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={itemStyles.modalContent}>
+          <View accessibilityViewIsModal style={[s.card, itemStyles.modalCard, {paddingBottom: bottom + 12}]}>
+            <Text accessibilityRole="header" style={s.label}>{pending.name}</Text>
+            <Text style={tradeType.meta}>{inr(pending.price_per_unit)} per unit</Text>
+            <TextInput ref={quantityInput} autoFocus placeholder="Enter qty" placeholderTextColor={trade.secondary}
+              style={s.input} accessibilityLabel="Quantity" keyboardType="decimal-pad" value={quantity} onChangeText={setQuantity}
+              maxLength={10} onSubmitEditing={addItem} />
+            <View style={itemStyles.actions}>
+              <Button variant="tertiary" title="Cancel" onPress={() => setPending(undefined)} />
+              <Button variant="primary" title="Add to Estimate" onPress={addItem}
+                disabled={!quantityPattern.test(quantity) || Number(quantity) <= 0 || (!items.some(row => row.product === pending.id) && items.length >= 100)} />
+            </View>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </Modal>}
     {(tab === 'Items' || tab === 'General Items') && !!items.length && <StickyBottomBar aboveTabs contrast>
       <View style={itemStyles.actions}>
@@ -450,6 +472,10 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
       </View>
     </StickyBottomBar>}
     {tab === 'Estimate' && !estimateListOnly && <StickyBottomBar aboveTabs>
+      {!!items.length && <Button variant="secondary" icon="send" title="Share PDF" disabled={busy}
+        onPress={() => perform(async () => {
+          await shareCustomerPdf(saved && !dirty ? saved : await save('DRAFT'));
+        }, 'Could not share the estimate PDF')} />}
       <View style={itemStyles.actions}>
         {saved && !dirty && !editable
           ? <Button variant="secondary" title="Back to List" disabled={busy} onPress={() => setEstimateListOnly(true)} />
@@ -476,8 +502,13 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
 }
 
 const itemStyles = StyleSheet.create({
-  header: {backgroundColor: trade.surface, gap: 6, padding: 6, borderRadius: 15, borderWidth: 1, borderColor: trade.border},
-  cardStepper: {flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: trade.input, borderRadius: 20, paddingHorizontal: 5},
+  shortcut: {alignSelf: 'flex-end'},
+  modalBackdrop: {flex: 1, backgroundColor: '#0008'},
+  modalContent: {flexGrow: 1, justifyContent: 'flex-end', padding: 12},
+  modalCard: {width: '100%', maxWidth: 480, alignSelf: 'center'},
+  discountInput: {width: '100%', minHeight: 40, borderWidth: 1, borderRadius: 6,
+    borderColor: trade.border, textAlign: 'right', paddingHorizontal: 4, fontSize: 12, color: trade.ink},
+  cardStepper: {flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: trade.input, borderRadius: 8, paddingHorizontal: 2},
   details: {flex: 1, minWidth: 0, gap: 3},
   quantityCell: {width: '100%', alignItems: 'center'},
   quantity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center'},

@@ -21,18 +21,21 @@ export function CategoryTile({name, all = false, selected, onPress}: {
   </Pressable>;
 }
 
-export function catalogueColumns(width: number) {
+export function catalogueColumns(width: number, productGrid = false) {
+  if (productGrid && width >= 340 && width < 640) return 4;
   return width >= 1440 ? 5 : width >= 1040 ? 4 : width >= 640 ? 3 : 2;
 }
 
-export function CatalogueGrid<T extends {id: number | string}>({items, render, label}: {
-  items: T[]; label?: string; render: (item: T) => ReactNode;
+export function CatalogueGrid<T extends {id: number | string}>({items, render, label, productGrid = false}: {
+  items: T[]; label?: string; productGrid?: boolean; render: (item: T) => ReactNode;
 }) {
-  const columns = catalogueColumns(useWindowDimensions().width);
-  return <View accessibilityLabel={label} style={styles.grid}>
+  const width = useWindowDimensions().width;
+  const columns = catalogueColumns(width, productGrid);
+  const dense = productGrid && width >= 340 && width < 640;
+  return <View accessibilityLabel={label} style={[styles.grid, dense && styles.denseGap]}>
     {Array.from({length: Math.ceil(items.length / columns)}, (_, row) => {
       const cells = items.slice(row * columns, (row + 1) * columns);
-      return <View key={row} style={styles.gridRow}>
+      return <View key={row} style={[styles.gridRow, dense && styles.denseGap]}>
         {cells.map(item => <View key={item.id} style={styles.cell}>{render(item)}</View>)}
         {Array.from({length: columns - cells.length}, (_, index) => <View key={`empty-${index}`} style={styles.cell} />)}
       </View>;
@@ -44,17 +47,19 @@ export function ProductGridCard({name, brand, code, hsn, pack, price, apiBase, i
   name: string; brand: string; code: string; hsn?: string; pack?: string; price: string;
   apiBase: string; image?: string | null; badge?: string; children: ReactNode;
 }) {
-  return <View style={styles.card}>
+  const width = useWindowDimensions().width;
+  const dense = width >= 340 && width < 640;
+  return <View style={[styles.card, dense && styles.denseCard]}>
     <View style={styles.stage}>
       <CatalogueImage apiBase={apiBase} reference={image} name={name} gridBrand={brand} />
       {!!badge && <Text accessibilityLabel={badge} numberOfLines={1} style={[styles.badge, /^In stock\b/i.test(badge) && styles.stockBadge]}>{badge}</Text>}
     </View>
-    <View style={styles.details}>
+    <View style={[styles.details, dense && styles.denseDetails]}>
       <Text numberOfLines={1} style={styles.brand}>{brand}</Text>
       <Text accessibilityRole="header" accessibilityLabel={name} numberOfLines={2} style={styles.productName}>{name}</Text>
       <Text numberOfLines={1} style={styles.code}>Code {code}</Text>
       <Text numberOfLines={1} style={styles.meta}>{[hsn && 'HSN ' + hsn, pack && 'Pack ' + pack].filter(Boolean).join(' · ') || ' '}</Text>
-      <View style={styles.footer}><Text style={styles.price}>{price}</Text>
+      <View style={[styles.footer, dense && styles.denseFooter]}><Text style={[styles.price, dense && styles.densePrice]}>{price}</Text>
         <View style={styles.actions}>{children}</View></View>
     </View>
   </View>;
@@ -89,7 +94,7 @@ export function ProductBrowseCard({product, apiBase, availability, onOpen}: {
       product.catalogue_pdf_url && 'PDF available',
       product.catalogue_price !== null && 'GST not specified',
     ].filter(Boolean).join(' · ')}</Text>
-    <Button variant="secondary" icon="view" title="View Details" accessibilityLabel={`View details for ${product.name}`} onPress={onOpen} />
+    <Button variant="secondary" icon="view" compact title="View Details" displayTitle="Details" accessibilityLabel={`View details for ${product.name}`} onPress={onOpen} />
   </ProductGridCard>;
 }
 
@@ -103,6 +108,11 @@ const styles = StyleSheet.create({
   tile: {flexDirection: 'row', alignItems: 'center', minHeight: 28, gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: trade.border, backgroundColor: trade.surface},
   tileSelected: {borderColor: trade.accent, backgroundColor: trade.accentTint}, pressed: {opacity: 0.76},
   tileTitle: {fontWeight: '600', fontSize: 12, color: trade.heading},
+  denseGap: {gap: 5},
+  denseCard: {padding: 3, borderRadius: 8, shadowOpacity: 0.08, elevation: 1},
+  denseDetails: {paddingTop: 4, gap: 2},
+  densePrice: {fontSize: 11, lineHeight: 15, paddingVertical: 1},
+  denseFooter: {alignItems: 'stretch', flexDirection: 'column', paddingTop: 3, gap: 3},
   grid: {gap: 12, width: '100%'},
   gridRow: {flexDirection: 'row', alignItems: 'stretch', gap: 12},
   cell: {flex: 1, minWidth: 0},
