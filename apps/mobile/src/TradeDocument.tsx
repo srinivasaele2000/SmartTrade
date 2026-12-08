@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react';
-import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
+import {Button} from './Button';
 import {inr} from './india';
 import {trade, tradeType} from './trade-theme';
 
@@ -30,16 +31,16 @@ function Details({fields}: {fields: Fields}) {
     <Text key={label} style={tradeType.meta}>{label} {value}</Text>)}</>;
 }
 
-export function DocumentHeader({kind, number, status, date, party, meta, children}: {
-  kind: string; number: string; status: string; date?: string; party: Fields; meta: Fields; children?: ReactNode;
+export function DocumentHeader({kind, number, status, date, party, meta, children, stacked = false}: {
+  kind: string; number: string; status: string; date?: string; party: Fields; meta: Fields; children?: ReactNode; stacked?: boolean;
 }) {
   return <View style={styles.frame}>
     <View style={styles.strip}><View style={styles.flex}><Text style={styles.badge}>{kind}</Text>
       <Text accessibilityRole="header" style={tradeType.section}>{number}</Text>{date && <Text style={tradeType.meta}>{date}</Text>}</View>
       <Text style={styles.status}>{status}</Text></View>
-    <View style={styles.split}>
+    <View style={stacked ? undefined : styles.split}>
       <View style={styles.column}><Text style={tradeType.row}>Bill To / Party</Text><Details fields={party} />{children}</View>
-      <View style={[styles.column, styles.divider]}><Text style={tradeType.row}>Document info</Text><Details fields={meta} /></View>
+      <View style={[styles.column, stacked ? styles.horizontalDivider : styles.divider]}><Text style={tradeType.row}>Document info</Text><Details fields={meta} /></View>
     </View>
   </View>;
 }
@@ -58,51 +59,82 @@ function totalQuantity(lines: DocumentLine[]) {
   return String(total / 10000n) + (fraction ? '.' + fraction : '');
 }
 
-export function DocumentTable({lines, subtotal, editQuantity, editRate, editDiscount, showDiscount = false}: {
+export function DocumentTable({lines, subtotal, editQuantity, editRate, editDiscount, showDiscount = false, onRemove, canRemove = true, responsive = false}: {
   lines: DocumentLine[]; subtotal: string; editQuantity?: (line: DocumentLine) => ReactNode;
   editRate?: (line: DocumentLine) => ReactNode;
-  editDiscount?: (line: DocumentLine) => ReactNode; showDiscount?: boolean;
+  editDiscount?: (line: DocumentLine) => ReactNode; showDiscount?: boolean; responsive?: boolean;
+  onRemove?: (line: DocumentLine) => void; canRemove?: boolean;
 }) {
+  const width = useWindowDimensions().width;
+  const remove = (line: DocumentLine) => onRemove && <View style={styles.remove}><Button variant="tertiary" icon="delete" gridIconOnly
+    title="Remove" accessibilityLabel={`Remove ${line.name}`} disabled={!canRemove} onPress={() => onRemove(line)} /></View>;
+  const identity = (line: DocumentLine, compact = false) => <View style={styles.identity}>
+    <Text style={tradeType.row} numberOfLines={compact ? 2 : undefined} accessibilityLabel={line.name}>{line.name}</Text>
+    {(line.general || line.code || line.hsn) && <Text style={tradeType.meta}>{[
+      line.general && 'General', line.code && 'Code: ' + line.code, line.hsn && 'HSN: ' + line.hsn,
+    ].filter(Boolean).join(' | ')}</Text>}
+  </View>;
+  const metric = (title: string, content: ReactNode, right = false) => <View style={[styles.metric, right && styles.numericCell]}>
+    <Text style={tradeType.meta}>{title}</Text>{content}
+  </View>;
+  const quantity = (line: DocumentLine) => editQuantity ? editQuantity(line) : label([line.quantity, line.unit].filter(Boolean).join(' '));
+  const rate = (line: DocumentLine) => <>{editRate?.(line) ?? label(inr(line.rate))}</>;
+  const discount = (line: DocumentLine) => editDiscount ? editDiscount(line) : label(line.discount ?? '—');
   const cell = (index: number, content: ReactNode) =>
-    <View key={index} style={[styles.cell, {width: index === 2 && editQuantity ? 112 : (index === 6 ? 80 : widths[index])},
-      index === 1 && styles.description, index === 0 && styles.center, index > 1 && styles.numericCell]}>{content}</View>;
+    <View key={index} style={[styles.cell, {width: index === 2 && editQuantity ? 112 : (index === 6 ? 98 : index === 7 ? 56 : widths[index])},
+      index === 1 && styles.description, index === 0 && styles.center, index > 1 && styles.numericCell, index === 7 && styles.center]}>{content}</View>;
   const label = (value: string, bold = false) => <Text style={[styles.numeric, bold && styles.bold]}>{value}</Text>;
+  if (responsive && width < 700) return <View accessibilityLabel="Estimate line items" style={styles.lineCards}>
+    {lines.map(line => <View key={line.id} style={[styles.frame, styles.lineCard]}>
+      <View style={styles.lineHeading}>{identity(line, true)}{remove(line)}</View>
+      <View style={styles.metrics}>
+        {metric('Qty', quantity(line))}
+        {metric('Rate (₹)', rate(line))}
+        {metric('Disc (%)', discount(line))}
+        {metric('Amount (₹)', label(inr(line.amount), true), true)}
+      </View>
+    </View>)}
+    <View style={[styles.frame, styles.totalRow]}>
+      <Text style={tradeType.meta}>Total Qty / Item Subtotal</Text>
+      {label(totalQuantity(lines) + ' · ' + inr(subtotal), true)}
+    </View>
+  </View>;
   return <ScrollView horizontal keyboardShouldPersistTaps="handled" accessibilityLabel="Line items table">
     <View style={styles.frame}>
       <View style={[styles.tableRow, styles.tableHeader]}>
         {['#', 'Item Description & Code', 'Qty', 'Rate (₹)'].map((heading, index) => cell(index, label(heading, true)))}
-        {showDiscount && cell(6, label('Discount', true))}
-        {cell(4, label('GST %', true))}{cell(5, label('Amount (₹)', true))}
+        {showDiscount && cell(6, label('Disc (%)', true))}
+        {!responsive && cell(4, label('GST %', true))}{cell(5, label('Amount (₹)', true))}
+        {onRemove && cell(7, label('Action', true))}
       </View>
       {lines.map((line, index) => <View key={line.id} style={[styles.tableRow, index % 2 === 1 && styles.zebra]}>
         {cell(0, label(String(index + 1)))}
-        {cell(1, <><Text style={tradeType.row}>{line.name}</Text>
-          {line.general && <Text style={tradeType.meta}>General</Text>}
-          {(line.code || line.hsn) && <Text style={tradeType.meta}>{[line.code && 'Code: ' + line.code, line.hsn && 'HSN: ' + line.hsn].filter(Boolean).join(' | ')}</Text>}</>)}
-        {cell(2, editQuantity ? editQuantity(line) : label([line.quantity, line.unit].filter(Boolean).join(' ')))}
-        {cell(3, <>{label(inr(line.rate))}{editRate?.(line)}</>)}
-        {showDiscount && cell(6, editDiscount ? editDiscount(line) : label(line.discount ?? '—'))}
-        {cell(4, label(line.gst === undefined ? '—' : line.gst + '%'))}
+        {cell(1, identity(line))}
+        {cell(2, quantity(line))}
+        {cell(3, rate(line))}
+        {showDiscount && cell(6, discount(line))}
+        {!responsive && cell(4, label(line.gst === undefined ? '—' : line.gst + '%'))}
         {cell(5, label(inr(line.amount), true))}
+        {onRemove && cell(7, remove(line))}
       </View>)}
       <View style={[styles.tableRow, styles.tableHeader]}>
         {cell(0, null)}{cell(1, label('Total Qty / Item Subtotal', true))}
-        {cell(2, label(totalQuantity(lines), true))}{cell(3, null)}{showDiscount && cell(6, null)}{cell(4, null)}{cell(5, label(inr(subtotal), true))}
+        {cell(2, label(totalQuantity(lines), true))}{cell(3, null)}{showDiscount && cell(6, null)}{!responsive && cell(4, null)}{cell(5, label(inr(subtotal), true))}{onRemove && cell(7, null)}
       </View>
     </View>
   </ScrollView>;
 }
 
-export function DocumentTotals({amount, fields, notes}: {amount: string; fields: Fields; notes?: string}) {
-  return <View style={[styles.frame, styles.split]}>
+export function DocumentTotals({amount, fields, notes, stacked = false}: {amount: string; fields: Fields; notes?: string; stacked?: boolean}) {
+  return <View style={[styles.frame, !stacked && styles.split]}>
     <View style={styles.column}><Text style={tradeType.row}>Amount in Words</Text>
       <Text style={tradeType.meta}>{amountInWords(amount)}</Text>
       {notes && <Text style={tradeType.meta}>{notes}</Text>}
     </View>
-    <View style={[styles.column, styles.divider, styles.financial]}>
+    <View style={[styles.column, stacked ? styles.horizontalDivider : styles.divider, styles.financial]}>
       {fields.filter(([, value]) => value !== undefined).map(([label, value]) =>
         <View key={label} style={styles.totalRow}><Text style={tradeType.meta}>{label}</Text>
-          <Text style={styles.numeric}>{value === undefined ? '—' : inr(value)}</Text></View>)}
+          <Text style={[styles.numeric, styles.totalValue]}>{value === undefined ? '—' : inr(value)}</Text></View>)}
       <View style={[styles.totalRow, styles.grand]}><Text style={tradeType.row}>Grand Total (₹)</Text>
         <Text style={styles.grandValue}>{inr(amount)}</Text></View>
     </View>
@@ -129,6 +161,15 @@ const styles = StyleSheet.create({
   split: {flexDirection: 'row'},
   column: {flex: 1, minWidth: 0, padding: 8, gap: 4},
   divider: {borderLeftWidth: 1, borderColor: trade.border},
+  horizontalDivider: {borderTopWidth: 1, borderColor: trade.border},
+  identity: {flexShrink: 1, minWidth: 0, gap: 3},
+  lineCards: {gap: 8},
+  lineCard: {borderRadius: 10, padding: 10, gap: 8},
+  lineHeading: {flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8},
+  metrics: {flexDirection: 'row', alignItems: 'flex-start', gap: 6},
+  metric: {flex: 1, minWidth: 0, gap: 4},
+  remove: {width: 44},
+  totalValue: {textAlign: 'right'},
   tableRow: {flexDirection: 'row'},
   tableHeader: {backgroundColor: trade.input},
   zebra: {backgroundColor: trade.screen},

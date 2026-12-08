@@ -60,9 +60,13 @@ function estimateScreen(state, overrides = {}, api = {}) {
 }
 
 test('estimate builder renders a tax grid and recalculates when draft quantity and item discount change', () => {
-  const render = estimateScreen(['Estimate', false, [product]]);
+  const wide = new Proxy({useWindowDimensions: () => ({width: 700})}, {get: (value, key) => value[key] ?? native[key]});
+  const render = estimateScreen(['Estimate', false, [product]], {
+    'react-native': wide,
+    './TradeDocument': load('TradeDocument', {...base, 'react-native': wide}),
+  });
   let view = render();
-  assert.match(text(view), /# Item Description & Code Qty Rate \(₹\) Discount GST % Amount \(₹\)/);
+  assert.match(text(view), /# Item Description & Code Qty Rate \(₹\) Disc \(%\) Amount \(₹\) Action/);
   assert.match(text(view), /Total Qty \/ Item Subtotal 2 ₹200\.00/);
   view.find(node => node.props.accessibilityLabel === 'GST rate percentage').props.onChangeText('18');
   view = render();
@@ -73,6 +77,7 @@ test('estimate builder renders a tax grid and recalculates when draft quantity a
   render().find(node => node.props.accessibilityLabel === 'Discount for ZIVA 6A Switch').props.onChangeText('10');
   const discounted = text(render());
   assert.match(discounted, /₹90\.00/);
+  assert.match(discounted, /Item discounts included ₹30\.00/);
   assert.match(discounted, /Grand Total \(₹\) ₹318\.60/);
   assert.equal(documents.amountInWords('1234567.25'), 'Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven and Twenty Five Paise Only');
 });
@@ -124,7 +129,7 @@ test('product grid adapts from two to five columns and preserves the product act
 
 test('Add opens a keyboard-aware modal with an empty positive decimal quantity', () => {
   const render = estimateScreen(['Items'], {'react-native': {...native, Platform: {OS: 'android'}, ScrollView: 'ScrollView',
-    Modal: 'Modal', TextInput: 'TextInput', View: 'View', Text: 'Text', KeyboardAvoidingView: 'KeyboardAvoidingView'}});
+    useWindowDimensions: () => ({width: 390}), Modal: 'Modal', TextInput: 'TextInput', View: 'View', Text: 'Text', KeyboardAvoidingView: 'KeyboardAvoidingView'}});
   render().find(node => node.props.accessibilityLabel === 'Add ZIVA 6A Switch to estimate').props.onPress();
   const nodes = render();
   const input = nodes.find(node => node.props.accessibilityLabel === 'Quantity');
@@ -140,6 +145,7 @@ test('Add opens a keyboard-aware modal with an empty positive decimal quantity',
 
 test('sticky Share PDF action generates and shares a native customer PDF', async () => {
   const shared = [];
+  const statuses = [];
   const fixture = {...product, discount_mode: 'PERCENT', discount_value: '10'};
   const estimate = {id: 12, items: [fixture], totals: {sub_total: '180', taxable_amount: '180', total_amount: '180'},
     customer_name: '', customer_mobile: '', discount_percentage: '0', gst_rate_percentage: '0', gst_type: 'CGST_SGST',
@@ -154,10 +160,45 @@ test('sticky Share PDF action generates and shares a native customer PDF', async
       return {uri: 'file:///estimate.pdf'};
     }},
     'expo-sharing': {isAvailableAsync: async () => true, shareAsync: async (...args) => {shared.push(args);}},
-  }, {post: async () => estimate});
+  }, {post: async (_route, payload) => {
+    statuses.push(payload.status);
+    return estimate;
+  }, get: async (_route, _signal, _token, options) => {
+    statuses.push(JSON.parse(options.body).status);
+    return estimate;
+  }});
   const footer = render().find(node => node.type === 'Footer');
   const share = flatten(footer).find(node => node.props.title === 'Share PDF');
   assert.equal(share.props.disabled, false);
   await share.props.onPress();
   assert.deepEqual(shared, [['file:///estimate.pdf', {mimeType: 'application/pdf', UTI: 'com.adobe.pdf'}]]);
+  await flatten(render().find(node => node.type === 'Footer')).find(node => node.props.title === 'Finalize Estimate').props.onPress();
+  assert.deepEqual(statuses, ['DRAFT', 'SHARED']);
+});
+
+
+test('estimate cards have inline metrics and a separate remove action on phone widths', () => {
+  for (const width of [360, 390, 412, 430]) {
+    const document = load('TradeDocument', {...base, 'react-native': {...native, View: 'View', Text: 'Text',
+      useWindowDimensions: () => ({width})}});
+    let removed;
+    const view = flatten(document.DocumentTable({responsive: true, showDiscount: true,
+      lines: [{id: 42, name: product.product_name, code: product.product_code, quantity: '2', rate: '100', amount: '200'}],
+      subtotal: '200', editDiscount: () => jsx('DiscountInput', {}), onRemove: line => {removed = line.id;}}));
+    assert.ok(view.some(node => node.props.accessibilityLabel === 'Estimate line items'));
+    assert.ok(!view.some(node => node.props.horizontal));
+    assert.match(text(view), /ZIVA 6A Switch.*Qty.*Rate \(₹\).*Disc \(%\).*Amount \(₹\)/);
+    assert.ok(view.some(node => node.type === 'DiscountInput'));
+    view.find(node => node.props.accessibilityLabel === 'Remove ZIVA 6A Switch').props.onPress();
+    assert.equal(removed, 42);
+  }
+});
+
+test('draft preview tolerates blank and fractional inputs and caps excessive discounts', () => {
+  const line = {...product, quantity: '1.25', unit_price: '10.00', discount_mode: 'PERCENT', discount_value: '900'};
+  assert.equal(estimates.estimateTotals([line], '0', 'IGST', '18').total, '0.00');
+  assert.equal(estimates.validItemDiscount(line), false);
+  assert.equal(estimates.estimateTotals([{...line, quantity: '', unit_price: '', discount_value: ''}], '', 'IGST', '').total, '0.00');
+  assert.equal(estimates.estimateTotals([{...line, quantity: '0'}], '', 'IGST', '').total, '0.00');
+  assert.equal(estimates.estimateTotals([{...line, discount_value: '10.5'}], '0', 'IGST', '0').total, '11.19');
 });

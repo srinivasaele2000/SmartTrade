@@ -1,6 +1,6 @@
 import {showAlert} from './platform-alert';
 import {useCallback, useEffect, useRef, useState, type ComponentRef} from 'react';
-import {ActivityIndicator, KeyboardAvoidingView, Platform, Share, Modal, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {ActivityIndicator, KeyboardAvoidingView, Platform, Share, Modal, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputFocusEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
@@ -18,7 +18,7 @@ import {useHistoryPage} from './useHistoryPage';
 import {HistoryPager} from './HistoryPager';
 import {downloadLocalFile} from './local-files';
 import {openLocalPdf} from './open-local-pdf';
-import {estimateLineKey, estimateNetRate, estimatePage, estimateTotals, generalItemPrice, validItemDiscount, type Bill, type CatalogueItem, type Estimate, type EstimateLine, type GeneralItem} from './dealer-estimates';
+import {clampedItemDiscount, rounded, rupees, scaled, estimateLineKey, estimateNetRate, estimatePage, estimateTotals, generalItemPrice, validItemDiscount, type Bill, type CatalogueItem, type Estimate, type EstimateLine, type GeneralItem} from './dealer-estimates';
 import GeneralItems from './GeneralItems';
 import {customerPdfHtml} from './customer-estimate-pdf';
 import {trade, tradeType} from './trade-theme';
@@ -34,9 +34,11 @@ const estimateStatus = (status: string) => ({
   DRAFT: 'Draft', SHARED: 'Confirmed', CONVERTED_TO_BILL: 'Converted', CANCELLED: 'Cancelled',
 }[status] ?? status);
 
-function financialFields(totals: Estimate['totals'], mode: Estimate['gst_type']): [string, string | undefined][] {
+function financialFields(totals: Estimate['totals'], mode: Estimate['gst_type'], itemDiscount = 0n): [string, string | undefined][] {
   return [
-    ['Item Subtotal', totals.sub_total], ['Discount', totals.discount_amount], ['Taxable Amount', totals.taxable_amount],
+    ['Item Subtotal', totals.sub_total],
+    ['Item discounts included', itemDiscount > 0n ? rupees(itemDiscount) : undefined],
+    ['Estimate discount', totals.discount_amount], ['Taxable Amount', totals.taxable_amount],
     ...(mode === 'IGST' ? [['IGST', totals.igst_amount]] : [['CGST', totals.cgst_amount], ['SGST', totals.sgst_amount]]) as [string, string | undefined][],
   ];
 }
@@ -55,6 +57,8 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   onWorkspaceChange?: (value: {tab: DealerTab; count: number}) => void;
   searchRequest?: {text: string}; onSearchHandled?: () => void;
 }) {
+  const {width} = useWindowDimensions();
+  const compact = width < 700;
   const {bottom} = useSafeAreaInsets();
   const [tab, setTab] = useState<DealerTab>(initialTab);
   const [addingGeneral, setAddingGeneral] = useState(false);
@@ -68,6 +72,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState<CatalogueItem>();
   const [quantity, setQuantity] = useState('');
+  const estimateScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const quantityInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
   const loadBills = useCallback((page: number, signal: AbortSignal) => estimatePage<Bill>(api, billsPath, page, token, signal), [api, token]);
@@ -75,6 +80,10 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   const bills = useHistoryPage(loadBills);
   const estimates = useHistoryPage(loadEstimates);
   const totals = estimateTotals(items, discount, mode, rate);
+  const itemDiscount = items.reduce((sum, line, index) => {
+    const base = rounded(scaled(line.unit_price, 4) * scaled(line.quantity, 3), 100000n);
+    return sum + base - scaled(totals.lines[index], 2);
+  }, 0n);
   const finalized = saved?.status === 'CONVERTED_TO_BILL' || saved?.status === 'CANCELLED';
   const editable = !finalized && (saved?.status !== 'SHARED' || dirty);
   const estimateNumber = saved ? 'EST-' + saved.id : 'New estimate';
@@ -207,6 +216,31 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
     await Sharing.shareAsync(file.uri, {mimeType: 'application/pdf', UTI: 'com.adobe.pdf'});
   }
 
+  function keepInputVisible(event: TextInputFocusEvent) {
+    if (Platform.OS !== 'ios') return;
+    const target = event.nativeEvent.target;
+    if (typeof target === 'number') estimateScroll.current?.scrollResponderScrollNativeHandleToKeyboard(target, 16, true);
+  }
+
+  async function pickCustomerContact() {
+    try {
+      const contacts = await import('expo-contacts/legacy');
+      if (Platform.OS === 'android' && !(await contacts.requestPermissionsAsync()).granted) {
+        showAlert('Contacts access unavailable', 'Enter the customer details manually or allow contacts access in Settings.');
+        return;
+      }
+      const contact = await contacts.presentContactPickerAsync();
+      if (!contact) return;
+      const phone = contact.phoneNumbers?.map(entry => indianMobileDigits(entry.number ?? '')).find(value => /^[6-9]\d{9}$/.test(value));
+      if (contact.name?.trim()) setCustomer(contact.name.trim().slice(0, 200));
+      if (phone) setMobile(phone);
+      else showAlert('No Indian mobile number found', 'Enter the customer mobile number manually.');
+      setDirty(true);
+    } catch {
+      showAlert('Could not open contacts', 'Enter the customer details manually.');
+    }
+  }
+
   function convert() {
     if (!saved || dirty || saved.status !== 'SHARED') return;
     showAlert('Convert estimate to bill?', 'This will finalize the bill at the confirmed totals.', [
@@ -220,7 +254,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   }
 
   return <View style={s.screen}>
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+    <ScrollView ref={estimateScroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[s.content, tab === 'Estimate' && itemStyles.estimateContent]}>
       {!desktop && tab === 'Items' && <View style={itemStyles.shortcut}>
         <Button variant="secondary" compact icon="plus" title="General Item" disabled={busy}
           onPress={() => {changeTab('General Items'); setAddingGeneral(true);}} />
@@ -276,17 +310,25 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
               {text: 'New estimate', onPress: resetEstimate}]);
           }} />}
         </View>
-        <DocumentHeader kind="ESTIMATE / QUOTATION" number={estimateNumber}
+        <DocumentHeader stacked={width < 600} kind="ESTIMATE / QUOTATION" number={estimateNumber}
           status={editable ? 'Draft' : estimateStatus(saved?.status ?? 'DRAFT')} date={estimateDate}
           party={editable ? [] : [['Customer', customer || 'Walk-in customer'], ['Phone', mobile ? '+91 ' + displayIndianMobile(mobile) : undefined]]}
           meta={[[ 'Date', estimateDate ], ['Reference', saved ? String(saved.id) : undefined]]}>
-          {editable && <>
-            <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel="Customer name" placeholder="Customer name (optional)" maxLength={200} value={customer}
-              editable={!busy} onChangeText={value => {setCustomer(value); setDirty(true);}} />
-            <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel="Customer mobile" placeholder="+91 mobile (optional)" keyboardType="phone-pad"
-              value={mobile ? '+91 ' + displayIndianMobile(mobile) : ''} editable={!busy}
-              onChangeText={value => {setMobile(indianMobileDigits(value)); setDirty(true);}} />
-          </>}
+          {editable && <View style={itemStyles.customerFields}>
+            <View style={itemStyles.field}>
+              <Text style={tradeType.row}>Customer name</Text>
+              <TextInput placeholderTextColor={trade.secondary} style={itemStyles.customerInput} onFocus={keepInputVisible} accessibilityLabel="Customer name"
+                placeholder="Walk-in customer" maxLength={200} value={customer}
+                editable={!busy} onChangeText={value => {setCustomer(value); setDirty(true);}} />
+            </View>
+            <View style={itemStyles.field}>
+              <Text style={tradeType.row}>Customer mobile</Text>
+              <TextInput placeholderTextColor={trade.secondary} style={itemStyles.customerInput} onFocus={keepInputVisible} accessibilityLabel="Customer mobile"
+                placeholder="10-digit mobile number" keyboardType="phone-pad" value={mobile} editable={!busy}
+                onChangeText={value => {setMobile(indianMobileDigits(value)); setDirty(true);}} />
+            </View>
+            {Platform.OS !== 'web' && <Button variant="secondary" icon="account" title="Pick Contact" disabled={busy} onPress={pickCustomerContact} />}
+          </View>}
         </DocumentHeader>
         {!finalized && <Button variant="secondary" title="+ Add General Item" disabled={busy}
           onPress={() => {changeTab('General Items'); setAddingGeneral(true);}} />}
@@ -294,19 +336,22 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
         {!!items.length && <>
           <DocumentTable lines={documentLines(items, items.map((line, index) => saved && !dirty ? line.line_total ?? totals.lines[index] : totals.lines[index]), rate)}
             subtotal={estimateAmounts.sub_total ?? totals.subtotal}
-            showDiscount
+            responsive showDiscount canRemove={!busy}
+            onRemove={editable ? line => {
+              setItems(current => current.filter(row => estimateLineKey(row) !== line.id)); setDirty(true);
+            } : undefined}
             editRate={editable ? line => {
               const item = items.find(row => estimateLineKey(row) === line.id);
               if (!item) return null;
               return <>
                 {item.dealer_custom_item && <TextInput placeholderTextColor={trade.secondary} style={itemStyles.discountInput}
-                  accessibilityLabel={'Unit price for ' + item.product_name} keyboardType="decimal-pad" editable={!busy} value={item.unit_price}
+                  onFocus={keepInputVisible} accessibilityLabel={'Unit price for ' + item.product_name} keyboardType="decimal-pad" editable={!busy} value={item.unit_price}
                   onChangeText={value => {
                     if (!/^\d{0,10}(?:\.\d{0,2})?$/.test(value)) return;
                     setItems(current => current.map(row => estimateLineKey(row) === line.id ? {...row, unit_price: value} : row));
                     setDirty(true);
                   }} />}
-                <Text style={tradeType.meta}>Base {inr(item.unit_price)}</Text>
+                <Text style={itemStyles.rateValue}>{item.dealer_custom_item ? 'Net ' : ''}{inr(line.rate)}</Text>
               </>;
             } : undefined}
             editDiscount={editable ? line => {
@@ -318,21 +363,23 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
                 setDirty(true);
               };
               return <>
-                <View style={s.row}>
+                <View style={itemStyles.field}>
                   <Button variant="secondary" compact title={amountMode ? '₹ / unit' : 'Disc %'} disabled={busy}
                     accessibilityLabel={'Change discount type for ' + item.product_name}
                     onPress={() => change({discount_mode: amountMode ? 'PERCENT' : 'AMOUNT', discount_value: '0'})} />
-                  <TextInput placeholderTextColor={trade.secondary} style={itemStyles.discountInput} accessibilityLabel={'Discount for ' + item.product_name}
+                  <TextInput placeholderTextColor={trade.secondary} style={itemStyles.discountInput} onFocus={keepInputVisible} accessibilityLabel={'Discount for ' + item.product_name}
                     keyboardType="decimal-pad" editable={!busy} value={item.discount_value ?? '0'}
                     onChangeText={value => {if (/^\d{0,14}(?:\.\d{0,2})?$/.test(value)) change({discount_value: value});}}
-                    onBlur={() => {if (!item.discount_value) change({discount_value: '0'});}} />
+                    onBlur={() => {
+                      if (!validItemDiscount(item)) change({discount_value: rupees(clampedItemDiscount(item))});
+                    }} />
                 </View>
                 {!validItemDiscount(item) && !!item.discount_value && <Text style={s.error}>{amountMode ? 'Enter up to the base rate.' : 'Enter 0 to 100%.'}</Text>}
               </>;
             } : undefined}
             editQuantity={editable ? line => {
               const updateQuantity = (value: string) => {
-                if (value && !quantityPattern.test(value)) return;
+                if (!/^\d{0,6}(?:\.\d{0,3})?$/.test(value)) return;
                 setItems(current => current.map(row => estimateLineKey(row) === line.id ? {...row, quantity: value} : row));
                 setDirty(true);
               };
@@ -342,33 +389,33 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
               };
               return <View style={itemStyles.quantityCell}>
                 <View style={itemStyles.quantity}>
-                  <Button variant="tertiary" compact gridIconOnly icon="minus" title="−" accessibilityLabel={`Decrease quantity for ${line.name}`}
-                    disabled={busy || Number(line.quantity) <= 1} onPress={() => step(-1)} />
-                  <TextInput placeholderTextColor={trade.secondary} style={itemStyles.quantityInput} accessibilityLabel={`Quantity for ${line.name}`}
+                  {!compact && <Button variant="tertiary" compact gridIconOnly icon="minus" title="−" accessibilityLabel={`Decrease quantity for ${line.name}`}
+                    disabled={busy || Number(line.quantity) <= 1} onPress={() => step(-1)} />}
+                  <TextInput placeholderTextColor={trade.secondary} style={compact ? itemStyles.discountInput : itemStyles.quantityInput} onFocus={keepInputVisible} accessibilityLabel={`Quantity for ${line.name}`}
                     keyboardType="decimal-pad" value={line.quantity} editable={!busy} maxLength={10} onChangeText={updateQuantity}
-                    onBlur={() => {if (Number(line.quantity) <= 0) updateQuantity('1');}} />
-                  <Button variant="tertiary" compact gridIconOnly icon="plus" title="+" accessibilityLabel={`Increase quantity for ${line.name}`}
-                    disabled={busy} onPress={() => step(1)} />
+                    onBlur={() => {
+                      const value = line.quantity.replace(/^\.(?=\d)/, '0.').replace(/\.$/, '');
+                      if (value !== line.quantity) updateQuantity(value);
+                    }} />
+                  {!compact && <Button variant="tertiary" compact gridIconOnly icon="plus" title="+" accessibilityLabel={`Increase quantity for ${line.name}`}
+                    disabled={busy} onPress={() => step(1)} />}
                 </View>
-                <Button variant="tertiary" compact title="Remove" disabled={busy} onPress={() => {
-                  setItems(current => current.filter(row => estimateLineKey(row) !== line.id)); setDirty(true);
-                }} />
               </View>;
             } : undefined} />
           {editable && <View style={s.card}>
             <View style={itemStyles.actions}>
               <View style={itemStyles.details}><Text style={tradeType.meta}>Estimate-wide discount (%)</Text>
-                <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel="Discount percentage" keyboardType="decimal-pad" value={discount}
+                <TextInput placeholderTextColor={trade.secondary} style={s.input} onFocus={keepInputVisible} accessibilityLabel="Discount percentage" keyboardType="decimal-pad" value={discount}
                   editable={!busy} onChangeText={value => {setDiscount(value); setDirty(true);}} /></View>
               <View style={itemStyles.details}><Text style={tradeType.meta}>GST rate (%)</Text>
-                <TextInput placeholderTextColor={trade.secondary} style={s.input} accessibilityLabel="GST rate percentage" keyboardType="decimal-pad" value={rate}
+                <TextInput placeholderTextColor={trade.secondary} style={s.input} onFocus={keepInputVisible} accessibilityLabel="GST rate percentage" keyboardType="decimal-pad" value={rate}
                   editable={!busy} onChangeText={value => {setRate(value); setDirty(true);}} /></View>
             </View>
             <View style={[s.row, {flexWrap: 'wrap'}]}>{(['CGST_SGST', 'IGST'] as const).map(value =>
               <Button key={value} variant="navigation" compact title={value === 'IGST' ? 'IGST (inter-state)' : 'CGST + SGST (intra-state)'}
                 selected={mode === value} disabled={busy} onPress={() => {setMode(value); setDirty(true);}} />)}</View>
           </View>}
-          <DocumentTotals amount={estimateAmounts.total_amount} fields={financialFields(estimateAmounts, mode)}
+          <DocumentTotals stacked={compact} amount={estimateAmounts.total_amount} fields={financialFields(estimateAmounts, mode, itemDiscount)}
             notes="Estimate for review. The final invoice is issued separately." />
           <View style={itemStyles.actions}>
             {!finalized && !editable && <Button variant="secondary" title="Edit estimate" disabled={busy} onPress={() => setDirty(true)} />}
@@ -472,11 +519,14 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
       </View>
     </StickyBottomBar>}
     {tab === 'Estimate' && !estimateListOnly && <StickyBottomBar aboveTabs>
+      <View style={itemStyles.footerTotal}>
+        <Text style={tradeType.row}>Grand Total</Text><Text style={tradeType.price}>{inr(estimateAmounts.total_amount)}</Text>
+      </View>
+      <View style={itemStyles.footerActions}>
       {!!items.length && <Button variant="secondary" icon="send" title="Share PDF" disabled={busy}
         onPress={() => perform(async () => {
           await shareCustomerPdf(saved && !dirty ? saved : await save('DRAFT'));
         }, 'Could not share the estimate PDF')} />}
-      <View style={itemStyles.actions}>
         {saved && !dirty && !editable
           ? <Button variant="secondary" title="Back to List" disabled={busy} onPress={() => setEstimateListOnly(true)} />
           : <Button variant="secondary" title="+ Add Items" disabled={busy} onPress={() => changeTab('Items')} />}
@@ -502,11 +552,19 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
 }
 
 const itemStyles = StyleSheet.create({
+  rateValue: {...tradeType.meta, fontVariant: ['tabular-nums']},
+  estimateContent: {paddingBottom: 18},
+  customerFields: {gap: 12, paddingTop: 6},
+  field: {width: '100%', gap: 4},
+  customerInput: {minHeight: 44, borderWidth: 1, borderColor: trade.border, borderRadius: 8,
+    paddingHorizontal: 10, color: trade.ink, backgroundColor: trade.input},
+  footerTotal: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingBottom: 5},
+  footerActions: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 6},
   shortcut: {alignSelf: 'flex-end'},
   modalBackdrop: {flex: 1, backgroundColor: '#0008'},
   modalContent: {flexGrow: 1, justifyContent: 'flex-end', padding: 12},
   modalCard: {width: '100%', maxWidth: 480, alignSelf: 'center'},
-  discountInput: {width: '100%', minHeight: 40, borderWidth: 1, borderRadius: 6,
+  discountInput: {width: '100%', minHeight: 44, borderWidth: 1, borderRadius: 6,
     borderColor: trade.border, textAlign: 'right', paddingHorizontal: 4, fontSize: 12, color: trade.ink},
   cardStepper: {flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: trade.input, borderRadius: 8, paddingHorizontal: 2},
   details: {flex: 1, minWidth: 0, gap: 3},

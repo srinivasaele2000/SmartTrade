@@ -21,6 +21,7 @@ export const generalItemPrice = /^\d{1,10}(?:\.\d{1,2})?$/;
 export const estimateLineKey = (line: EstimateLine) => line.dealer_custom_item ? -line.dealer_custom_item : line.product!;
 
 export function scaled(text: string, decimals: number) {
+  if (text.startsWith('.')) text = '0' + text;
   if (!/^\d{1,26}(?:\.\d{0,4})?$/.test(text)) return 0n;
   const [whole, fraction = ''] = text.split('.');
   return BigInt(whole + fraction.padEnd(decimals, '0').slice(0, decimals));
@@ -28,20 +29,30 @@ export function scaled(text: string, decimals: number) {
 export const rounded = (value: bigint, divisor: bigint) => (value + divisor / 2n) / divisor;
 const percentage = (value: string) => {
   const parsed = scaled(value, 2);
-  return parsed > 10000n ? 0n : parsed;
+  return parsed > 10000n ? 10000n : parsed;
 };
 export const rupees = (paise: bigint) => String(paise / 100n) + '.' + String(paise % 100n).padStart(2, '0');
 
 export function validItemDiscount(row: EstimateLine) {
   const value = row.discount_value ?? '0';
   return /^\d{1,14}(?:\.\d{1,2})?$/.test(value)
-    && scaled(value, 2) <= (row.discount_mode === 'AMOUNT' ? scaled(row.unit_price, 4) / 100n : 10000n);
+    && scaled(value, 2) <= itemDiscountLimit(row);
+}
+
+function itemDiscountLimit(row: EstimateLine) {
+  return row.discount_mode === 'AMOUNT' ? scaled(row.unit_price, 4) / 100n : 10000n;
+}
+
+export function clampedItemDiscount(row: EstimateLine) {
+  const discount = scaled(row.discount_value ?? '0', 2);
+  const maximum = itemDiscountLimit(row);
+  return discount > maximum ? maximum : discount;
 }
 
 function netRate(row: EstimateLine) {
   const base = scaled(row.unit_price, 4);
-  const discount = scaled(row.discount_value ?? '0', 2);
-  if (!discount || !validItemDiscount(row)) return base;
+  const discount = clampedItemDiscount(row);
+  if (!discount) return base;
   return 100n * (row.discount_mode === 'AMOUNT'
     ? rounded(base - discount * 100n, 100n)
     : rounded(base * (10000n - discount), 1000000n));
@@ -53,7 +64,7 @@ export function estimateNetRate(row: EstimateLine) {
 }
 
 export function estimateTotals(lines: EstimateLine[], discount: string, mode: Estimate['gst_type'], rate: string) {
-  const itemDiscounts = lines.some(row => validItemDiscount(row) && scaled(row.discount_value ?? '0', 2) > 0n);
+  const itemDiscounts = lines.some(row => clampedItemDiscount(row) > 0n);
   const lineTotals = lines.map(row => rounded(netRate(row) * scaled(row.quantity, 3), 100000n));
   const subtotal = lineTotals.reduce((sum, line) => sum + line, 0n);
   const discountAmount = itemDiscounts ? 0n : rounded(subtotal * percentage(discount), 10000n);
