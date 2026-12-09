@@ -47,6 +47,8 @@ class SubCategory(models.Model):
 
 
 class Product(models.Model):
+    is_starred = models.BooleanField(default=False, db_index=True)
+    starred_at = models.DateTimeField(null=True, blank=True)
     # A single FK to the association makes unsupported brand/category pairs impossible.
     brand_category = models.ForeignKey(BrandCategory, on_delete=models.PROTECT, related_name='products')
     name = models.CharField(max_length=200)

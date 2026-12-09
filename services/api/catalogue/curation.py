@@ -141,7 +141,7 @@ class BrandCurationItems(StaffCuration):
         paginator = Pages()
         rows = paginator.paginate_queryset(query.prefetch_related('official_media').order_by('name', 'pk'), request)
         return paginator.get_paginated_response([{
-            'id': row.pk, 'name': row.name, 'code': row.code,
+            'id': row.pk, 'name': row.name, 'code': row.code, 'is_starred': row.is_starred,
             'curated_sub_category_id': row.curated_sub_category_id, 'dealer_visible': row.dealer_visible,
             'pdf_heading': row.sub_category_label,
             'image_url': media_url(request, attachment(row, ProductMedia.Kind.IMAGE)),

@@ -57,6 +57,47 @@ class ProductMediaTests(TestCase):
         self.public = APIClient()
         self.route = f'/api/v1/staff/catalogue/products/{self.product.pk}'
 
+    def test_star_priority_is_staff_managed_and_dealer_only(self):
+        from .models import SubCategory
+
+        group = SubCategory.objects.create(brand=self.brand, name='Switches')
+        self.product.catalogue_price = '25'
+        self.product.currency = 'INR'
+        self.product.curated_sub_category = group
+        self.product.save()
+        featured = Product.objects.create(
+            brand_category=self.product.brand_category, name='Fixture alternate',
+            code='ALTERNATE', unit='each', state='PUBLISHED', catalogue_price='25', currency='INR',
+            curated_sub_category=group,
+        )
+        route = '/api/v1/catalogue/items/'
+        star = f'{route}{featured.pk}/star/'
+        self.assertEqual(self.public.patch(star, {'is_starred': True}, format='json').status_code, 401)
+        self.assertEqual(self.client.patch(star, {}, format='json').status_code, 400)
+        self.assertTrue(self.client.patch(star, {'is_starred': True}, format='json').data['is_starred'])
+        featured.refresh_from_db()
+        timestamp = featured.starred_at
+        self.assertIsNotNone(timestamp)
+        self.client.patch(star, {'is_starred': True}, format='json')
+        featured.refresh_from_db()
+        self.assertEqual(featured.starred_at, timestamp)
+        self.assertTrue(self.client.get(f'{route}{featured.pk}/').data['is_starred'])
+        starred = self.client.get(route, {'starred': 'true'}).data['results']
+        self.assertEqual([(row['id'], row['is_starred']) for row in starred], [(featured.pk, True)])
+        self.assertIn(self.public.get(route, {'starred': 'true'}).status_code, (401, 403))
+        for endpoint in (route, '/api/v1/catalogue/products'):
+            for filters in ({}, {'search': 'Fixture'}, {'sub_category': group.pk, 'brand': self.brand.pk},
+                            {'category': self.category.pk, 'search': 'Fixture'}):
+                response = self.public.get(endpoint, {'scope': 'dealer_priced', **filters})
+                self.assertEqual(response.status_code, 200)
+                rows = response.data['results']
+                self.assertEqual([row['id'] for row in rows], [featured.pk, self.product.pk])
+                self.assertNotIn('is_starred', rows[0])
+        self.assertEqual([row['id'] for row in self.public.get(route).data['results']], [self.product.pk, featured.pk])
+        self.assertFalse(self.client.patch(star, {'is_starred': False}, format='json').data['is_starred'])
+        featured.refresh_from_db()
+        self.assertIsNone(featured.starred_at)
+
     def test_priced_catalogue_search_ranks_matches_before_pagination(self):
         self.brand.name = 'Ziva 1 Way Switch 68001'
         self.brand.save(update_fields=['name'])

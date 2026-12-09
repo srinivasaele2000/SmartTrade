@@ -46,6 +46,7 @@ test('staff can create a brand sub-category and move selected items to it', asyn
       }
       requests.push([path, options.method, JSON.parse(options.body)]);
     }},
+    './ProductStarButton': {default: 'ProductStarButton'},
     './useAdminPage': {useAdminPage(_base, _token, _path, params) {
       itemFilters = params;
       return {number: 1, setNumber() {}, reload() {reloaded++;}, data: {results: rows, count: 3}};

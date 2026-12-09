@@ -14,7 +14,7 @@ from .identity import lock_catalogue_brands, require_available_code
 from .models import Brand, BrandCategory, CatalogueAudit, Category, Product, ProductVariant
 from .search import search_products
 from .tagging import LEGACY_CATEGORY_PATTERN, category_filter, untagged_products
-from .serializers import BrandSerializer, BrandCategorySerializer, CategorySerializer, ProductSerializer, PublicBrandSerializer, VariantSerializer
+from .serializers import BrandSerializer, BrandCategorySerializer, CategorySerializer, ProductSerializer, StaffProductSerializer, PublicBrandSerializer, VariantSerializer
 
 
 class Pages(PageNumberPagination):
@@ -101,7 +101,13 @@ class PublicProducts(generics.ListAPIView):
             qs = qs.filter(Exists(listings))
         elif availability:
             raise serializers.ValidationError({'availability': 'Choose a supported availability filter.'})
-        return search_products(qs, self.request.query_params.get('search', ''))
+        dealer = dealer_catalogue(self.request)
+        sub_category = self.request.query_params.get('sub_category', '').strip()
+        if dealer and sub_category:
+            if not sub_category.isdecimal():
+                raise serializers.ValidationError({'sub_category': 'Choose a valid sub-category.'})
+            qs = qs.filter(curated_sub_category_id=sub_category)
+        return search_products(qs, self.request.query_params.get('search', ''), prioritize_stars=dealer)
 
     def list(self, request, *args, **kwargs):
         response = super().list(request, *args, **kwargs)
@@ -304,7 +310,7 @@ class OwnerVariant(APIView):
 class StaffProducts(generics.ListAPIView):
     permission_classes = [HasStaffPermission]
     required_staff_permission = 'MODERATE_PRODUCTS'
-    serializer_class = ProductSerializer
+    serializer_class = StaffProductSerializer
     pagination_class = Pages
 
     def get_serializer_context(self):

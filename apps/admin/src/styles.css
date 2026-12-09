@@ -390,3 +390,10 @@ footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--border
   .curation-workspace { grid-template-columns: minmax(0, 1fr); }
   .curation-sidebar { position: static; max-height: none; }
 }
+.product-star-control { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.product-star { min-width: 32px; min-height: 32px; padding: 0 5px; font-size: 19px; line-height: 1; color: #64748b; }
+.product-star[aria-pressed="true"] { color: #f59e0b; background-color: #fffbeb; border-color: #fde68a; }
+.product-star-error { white-space: normal; color: #b91c1c; font-size: 12px; }
+.catalogue-star-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.catalogue-star-filters [aria-pressed="true"] { border-color: #166534; background-color: #ecfdf5; color: #14532d; }
+.catalogue-items-table .catalogue-items-col-actions { width: 176px; }

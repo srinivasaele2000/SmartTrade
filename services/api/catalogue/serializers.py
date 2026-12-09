@@ -126,3 +126,9 @@ class ProductSerializer(StrictSerializer):
         if (price is None and currency) or (price is not None and (price < 0 or currency != 'INR')):
             raise serializers.ValidationError('Catalogue price must be nonnegative and use INR; omit both amount and currency when unspecified.')
         return attrs
+
+
+class StaffProductSerializer(ProductSerializer):
+    class Meta(ProductSerializer.Meta):
+        fields = [*ProductSerializer.Meta.fields, 'is_starred']
+        read_only_fields = [*ProductSerializer.Meta.read_only_fields, 'is_starred']

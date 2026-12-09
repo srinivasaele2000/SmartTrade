@@ -16,10 +16,14 @@ def product_terms(term, prefix=''):
     )))
 
 
-def search_products(query, search, *, ranked=False):
+STAR_PRIORITY = ('-is_starred', '-starred_at')
+
+
+def search_products(query, search, *, ranked=False, prioritize_stars=False):
+    priority = STAR_PRIORITY if prioritize_stars else ()
     terms = search.split()
     if not terms:
-        return query
+        return query.order_by(*priority, 'pk') if priority else query
     phrase = ' '.join(terms)
     code_match = Q(code__icontains=phrase)
     name_match = Q()
@@ -39,5 +43,7 @@ def search_products(query, search, *, ranked=False):
             When(name_match & Q(name__istartswith=terms[0]), then=3),
             When(name_match, then=4),
             default=5,
-        )).order_by('search_rank', 'pk')
+        )).order_by(*priority, 'search_rank', 'pk')
+    elif priority:
+        query = query.order_by(*priority, 'pk')
     return query

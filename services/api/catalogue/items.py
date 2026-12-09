@@ -5,8 +5,10 @@ from django.db import IntegrityError, transaction
 from django.db.models import Case, Count, F, OuterRef, Subquery, TextField, Value, When
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Coalesce, Length, Lower, NullIf, Replace, Substr, Trim
+from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.parsers import JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -15,7 +17,7 @@ from rest_framework.views import APIView
 from companies.permissions import HasStaffPermission
 from .identity import lock_catalogue_brands, require_available_code
 from .media import attachment, media_url, storage, validate_file
-from .search import search_products
+from .search import STAR_PRIORITY, search_products
 from .tagging import category_filter, is_legacy_category
 from .models import BrandCategory, DraftCatalogueItem, Product, ProductMedia
 from .views import Pages, audit, dealer_catalogue, eligible_products, products, visible_catalogue
@@ -76,6 +78,35 @@ class ItemOutput(serializers.ModelSerializer):
                   'brand_category', 'brand_name', 'category_name', 'sub_category', 'curated_sub_category_name', 'image_url']
 
 
+
+class StaffItemOutput(ItemOutput):
+    class Meta(ItemOutput.Meta):
+        fields = [*ItemOutput.Meta.fields, 'is_starred']
+        read_only_fields = ['is_starred']
+
+
+class StarInput(serializers.Serializer):
+    is_starred = serializers.BooleanField()
+
+
+class CatalogueItemStar(APIView):
+    permission_classes = [HasStaffPermission]
+    required_staff_permission = 'MODERATE_PRODUCTS'
+    parser_classes = [JSONParser]
+
+    @transaction.atomic
+    def patch(self, request, pk):
+        item = get_object_or_404(Product.objects.select_for_update(), pk=pk)
+        form = StarInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        value = form.validated_data['is_starred']
+        if value != item.is_starred:
+            item.is_starred = value
+            item.starred_at = timezone.now() if value else None
+            item.save(update_fields=['is_starred', 'starred_at'])
+        return Response({'id': item.pk, 'is_starred': item.is_starred})
+
+
 def eligible_associations():
     return BrandCategory.objects.filter(category__active=True, brand__company__verification_state='VERIFIED',
         brand__company__activity_state='ACTIVE', brand__company__owner_account__access_state='ACTIVE')
@@ -126,7 +157,7 @@ def create_catalogue_item(request, fields, saved_files, *, pack_size=None):
         saved_files.append(saved_name)
         if saved_name != media.storage_name:
             raise OSError('Could not allocate catalogue image storage.')
-    result = ItemOutput(product, context={'request': request}).data
+    result = StaffItemOutput(product, context={'request': request}).data
     audit(request, 'PRODUCT_CREATED', product, result)
     return product, result
 
@@ -160,10 +191,16 @@ class CatalogueItems(APIView):
                 query = query.filter(curated_sub_category_id=sub_category)
             else:
                 query = query.filter(sub_category_key=sub_category)
+        staff = HasStaffPermission().has_permission(request, self)
+        if 'starred' in request.query_params:
+            if not staff:
+                raise PermissionDenied('Only catalogue staff can filter starred items.')
+            value = serializers.BooleanField().run_validation(request.query_params['starred'])
+            query = query.filter(is_starred=value)
         newest = request.query_params.get('ordering') == 'newest'
-        query = search_products(query, request.query_params.get('search', ''), ranked=not newest)
+        query = search_products(query, request.query_params.get('search', ''), ranked=not newest, prioritize_stars=curated)
         if newest:
-            query = query.order_by('-created_at', '-pk')
+            query = query.order_by(*(STAR_PRIORITY if curated else ()), '-created_at', '-pk')
         if request.query_params.get('facets') == 'sub_categories':
             if curated:
                 groups = list(query.order_by().values(
@@ -189,7 +226,8 @@ class CatalogueItems(APIView):
         if newest:
             paginator.page_size = 50
         items = paginator.paginate_queryset(query, request)
-        return paginator.get_paginated_response(ItemOutput(items, many=True, context={'request': request, 'curated': curated}).data)
+        output = StaffItemOutput if staff else ItemOutput
+        return paginator.get_paginated_response(output(items, many=True, context={'request': request, 'curated': curated}).data)
 
     def post(self, request):
         serializer = ItemInput(data=request.data)
@@ -211,6 +249,10 @@ class CatalogueItemDetail(APIView):
     permission_classes = [HasStaffPermission]
     required_staff_permission = 'MODERATE_PRODUCTS'
     parser_classes = [JSONParser, MultiPartParser]
+
+    def get(self, request, pk):
+        item = get_object_or_404(eligible_products(), pk=pk, catalogue_price__isnull=False)
+        return Response(StaffItemOutput(item, context={'request': request}).data)
 
     def patch(self, request, pk):
         serializer = ItemInput(data=request.data, partial=True)
@@ -248,7 +290,7 @@ class CatalogueItemDetail(APIView):
                         raise OSError('Could not allocate catalogue image storage.')
                     if previous:
                         transaction.on_commit(lambda: files.delete(previous.storage_name), robust=True)
-                result = ItemOutput(item, context={'request': request}).data
+                result = StaffItemOutput(item, context={'request': request}).data
                 audit(request, 'PRODUCT_UPDATED', item, result)
         except Exception as error:
             if saved_name:

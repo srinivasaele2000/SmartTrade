@@ -41,11 +41,12 @@ test('catalogue search paginates and saving an edit patches the item and refresh
       patches++;
       return {id: 64, name: savedName};
     }},
+    './ProductStarButton': {default: 'ProductStarButton'},
     './india': {inr},
     './useAdminPage': {useAdminPage(base, token, path, filters) {
       const params = new URLSearchParams(filters);
       const search = params.get('search');
-      requests.push({path, search, ordering: params.get('ordering'), pageSize: params.get('page_size')});
+      requests.push({path, starred: params.get('starred'), search, ordering: params.get('ordering'), pageSize: params.get('page_size')});
       const result = {name: 'Ziva 1 Way Switch', product_code: '68001', hsn_sac_code: '85361010',
         price_per_unit: '39', brand_category: 7, category_name: 'Modular Switchgear & Distribution'};
       const count = search ? 1 : 64;
@@ -82,17 +83,25 @@ test('catalogue search paginates and saving an edit patches the item and refresh
   for (const query of [' ziva  1 way ', '68001', '85361010', 'Modular Switchgear', 'Anchor']) {
     findLabel(nodes, 'Search catalogue items').props.onChange({target: {value: query}});
     nodes = render();
-    assert.deepEqual(requests[0], {path: '/catalogue/items/', search: query.trim().replace(/\s+/g, ' '), ordering: 'newest', pageSize: '50'});
+    assert.deepEqual(requests[0], {path: '/catalogue/items/', starred: null, search: query.trim().replace(/\s+/g, ' '), ordering: 'newest', pageSize: '50'});
   }
   assert.equal(nodes.find(node => node.props.className === 'catalogue-items-count').props.children, 'Showing 1 of 64 items');
   const actions = nodes.find(node => node.props.className === 'catalogue-items-actions');
-  assert.deepEqual(actions.props.children.map(button => button.props.children), ['Edit', 'Delete']);
+  assert.deepEqual(actions.props.children.slice(1).map(button => button.props.children), ['Edit', 'Delete']);
   findLabel(nodes, 'Clear catalogue search').props.onClick();
   nodes = render();
   assert.equal(requests[0].search, null);
   assert.equal(findLabel(nodes, 'Search catalogue items').props.value, '');
   assert.deepEqual(pageChanges, [1, 1, 1, 1, 1, 1]);
 
+  assert.equal(actions.props.children[0].props.item.id, 1);
+  const starFilter = nodes.find(node => node.props.children?.[0] === 'Starred only ');
+  starFilter.props.onClick();
+  nodes = render();
+  assert.equal(requests[0].starred, 'true');
+  nodes.find(node => node.props.children === 'All items').props.onClick();
+  nodes = render();
+  assert.equal(requests[0].starred, null);
   assert.equal(nodes.find(node => node.props.className === 'catalogue-items-range').props.children, 'Showing 1–50 of 64 items');
   assert.equal(nodes.find(node => node.props.scope === 'row').props.children.props.title, 'Ziva 1 Way Switch 64');
   nodes.find(node => node.type === 'button' && node.props.children === 'Next').props.onClick();
@@ -126,4 +135,42 @@ test('catalogue navigation and page header use the Catalogue items label', () =>
   assert.equal(page.title, 'Catalogue items');
   assert.equal(pages.find(entry => entry.id === 'catalogues').label, 'Catalogue vault');
   assert.equal(pages.find(entry => entry.id === 'banners').label, 'Promotional banners');
+});
+
+
+test('star toggles optimistically and restores the original value when the request fails', async () => {
+  const state = [];
+  let slot;
+  let finish;
+  const imports = {
+    'react/jsx-runtime': jsx,
+    react: {useState(initial) {
+      const index = slot++;
+      if (!(index in state)) state[index] = initial;
+      return [state[index], value => {state[index] = value;}];
+    }},
+    './api': {requestApi(_base, path, _token, options) {
+      assert.equal(path, '/catalogue/items/64/star/');
+      assert.equal(options.method, 'PATCH');
+      assert.deepEqual(JSON.parse(options.body), {is_starred: true});
+      return new Promise((_resolve, reject) => {finish = () => reject(new Error('Offline'));});
+    }},
+  };
+  const code = ts.transpileModule(readFileSync(new URL('../src/ProductStarButton.tsx', import.meta.url), 'utf8'),
+    {compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX}}).outputText;
+  const module = {exports: {}};
+  new Function('require', 'module', 'exports', code)(name => imports[name], module, module.exports);
+  const render = () => {
+    slot = 0;
+    return module.exports.default({item: {id: 64, name: 'Switch', is_starred: false}, baseUrl: '/api/v1', token: 'test'}).props.children;
+  };
+  const [button] = render();
+  assert.equal(button.props['aria-label'], 'Star Switch');
+  const request = button.props.onClick();
+  assert.equal(render()[0].props['aria-pressed'], true);
+  finish();
+  await request;
+  const [rolledBack, error] = render();
+  assert.equal(rolledBack.props['aria-pressed'], false);
+  assert.equal(error.props.role, 'alert');
 });

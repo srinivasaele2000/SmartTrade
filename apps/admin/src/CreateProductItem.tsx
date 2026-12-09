@@ -1,25 +1,28 @@
+import ProductStarButton from './ProductStarButton';
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {requestApi} from './api';
 import {inr} from './india';
 import {useAdminPage} from './useAdminPage';
 
-type Item = {id: number; name: string; product_code: string; hsn_sac_code: string; price_per_unit: string;
+type Item = {id: number; is_starred: boolean; name: string; product_code: string; hsn_sac_code: string; price_per_unit: string;
   brand_id: number; brand_category: number; category_name: string; curated_sub_category_name?: string | null; image_url: string | null};
 type Option = {id: number; brand_id: number; brand__name: string; category__name: string};
 const path = '/catalogue/items/';
 const pageSize = 50;
 
-export function itemFilters(search: string) {
+export function itemFilters(search: string, starredOnly = false) {
   const filters = new URLSearchParams({page_size: String(pageSize), ordering: 'newest'});
   const query = search.trim().replace(/\s+/g, ' ');
+  if (starredOnly) filters.set('starred', 'true');
   if (query) filters.set('search', query);
   return filters.toString();
 }
 
 export default function CreateProductItem({baseUrl, token}: {baseUrl: string; token: string}) {
   const [search, setSearch] = useState('');
-  const filters = itemFilters(search);
-  const searching = Boolean(search.trim());
+  const [starredOnly, setStarredOnly] = useState(false);
+  const filters = itemFilters(search, starredOnly);
+  const searching = starredOnly || Boolean(search.trim());
   const page = useAdminPage<Item>(baseUrl, token, path, filters);
   const total = useAdminPage<Item>(baseUrl, token, path, 'page_size=1');
   const [options, setOptions] = useState<Option[]>();
@@ -143,10 +146,16 @@ export default function CreateProductItem({baseUrl, token}: {baseUrl: string; to
           placeholder="Search by item name, code, HSN, or category..." />
         {search && <button type="button" aria-label="Clear catalogue search" onClick={() => updateSearch('')}>×</button>}
       </div>
+      <div className="catalogue-star-filters" role="group" aria-label="Catalogue star filter">
+        <button type="button" className="btn-secondary" aria-pressed={!starredOnly}
+          onClick={() => {setStarredOnly(false); page.setNumber(1);}}>All items</button>
+        <button type="button" className="btn-secondary" aria-pressed={starredOnly}
+          onClick={() => {setStarredOnly(true); page.setNumber(1);}}>Starred only <span aria-hidden="true">★</span></button>
+      </div>
     </div>
     {page.error ? <><p role="alert">{page.error}</p><button onClick={page.reload}>Retry items</button></>
       : !results ? <p role="status">Loading catalogue items…</p>
-      : results.length === 0 ? <p>{searching ? 'No items match this search.' : 'No catalogue items with prices yet.'}</p>
+      : results.length === 0 ? <p>{starredOnly ? 'No starred items match these filters.' : searching ? 'No items match this search.' : 'No catalogue items with prices yet.'}</p>
       : <div className="catalogue-items-scroll" tabIndex={0} role="region" aria-label="Catalogue items table">
         <table className="catalogue-items-table" aria-labelledby="catalogue-items-title">
         <colgroup>{['image', 'name', 'code', 'hsn', 'price', 'category', 'actions'].map(column =>
@@ -163,6 +172,11 @@ export default function CreateProductItem({baseUrl, token}: {baseUrl: string; to
               {item.curated_sub_category_name ?? 'Unassigned · Hidden from dealer app'}
             </span></td>
           <td><div className="catalogue-items-actions">
+            <ProductStarButton item={item} baseUrl={baseUrl} token={token} disabled={busy}
+              onChanged={starredOnly ? () => {
+                if (results.length === 1 && page.number > 1) page.setNumber(page.number - 1);
+                page.reload();
+              } : undefined} />
             <button type="button" className="button button-quiet catalogue-item-edit" disabled={busy}
               onClick={() => openAction('edit', item)}>Edit</button>
             <button type="button" className="button button-quiet catalogue-item-delete" disabled={busy}

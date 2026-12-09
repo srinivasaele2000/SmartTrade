@@ -1,3 +1,4 @@
+import ProductStarButton from './ProductStarButton';
 import {useEffect, useState, type FormEvent} from 'react';
 import {requestApi} from './api';
 import {useAdminPage} from './useAdminPage';
@@ -5,7 +6,7 @@ import {useAdminPage} from './useAdminPage';
 const root = '/staff/catalogue/curation/brands/';
 type Brand = {id: number; name: string; company__legal_name: string; unassigned: number; organized: number; live: number};
 type Group = {id: number; name: string; display_order: number; item_count: number};
-type Item = {id: number; name: string; code: string; curated_sub_category_id: number | null; dealer_visible: boolean; pdf_heading: string; image_url: string | null};
+type Item = {id: number; is_starred: boolean; name: string; code: string; curated_sub_category_id: number | null; dealer_visible: boolean; pdf_heading: string; image_url: string | null};
 type Connection = {baseUrl: string; token: string};
 
 export default function CatalogueSubCategories({baseUrl, token, allowed}: Connection & {allowed: boolean}) {
@@ -254,6 +255,7 @@ function BrandCuration({brand, baseUrl, token, refreshCounts, busy, setBusy}: Co
                   onChange={event => setSelected(current => event.target.checked ? [...current, item.id] : current.filter(id => id !== item.id))} /></td>
                 <td><div className="curation-product-title">
                   {item.image_url ? <img src={item.image_url} alt="" loading="lazy" /> : <span className="curation-image-placeholder" aria-hidden="true">▧</span>}
+                  <ProductStarButton item={item} baseUrl={baseUrl} token={token} disabled={busy} />
                   <div><strong>{item.name}</strong>{item.pdf_heading && <small>{item.pdf_heading}</small>}</div>
                 </div></td>
                 <td>{item.code}</td>
