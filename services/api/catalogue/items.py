@@ -2,7 +2,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 from django.db import IntegrityError, transaction
-from django.db.models import Case, Count, F, OuterRef, Subquery, TextField, Value, When
+from django.db.models import Case, Count, F, OuterRef, Q, Subquery, TextField, Value, When
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Coalesce, Length, Lower, NullIf, Replace, Substr, Trim
 from django.utils import timezone
@@ -205,8 +205,11 @@ class CatalogueItems(APIView):
             if curated:
                 groups = list(query.order_by().values(
                     'curated_sub_category_id', 'curated_sub_category__name', 'curated_sub_category__display_order',
-                ).annotate(count=Count('pk')).order_by(
-                    'curated_sub_category__display_order', 'curated_sub_category__name', 'curated_sub_category_id',
+                ).annotate(
+                    count=Count('pk'),
+                    starred_count=Count('pk', filter=Q(is_starred=True)),
+                ).order_by(
+                    '-starred_count', 'curated_sub_category__display_order', 'curated_sub_category__name', 'curated_sub_category_id',
                 ))
                 return Response({'count': sum(group['count'] for group in groups), 'sub_categories': [
                     {'id': str(group['curated_sub_category_id']), 'name': group['curated_sub_category__name'],

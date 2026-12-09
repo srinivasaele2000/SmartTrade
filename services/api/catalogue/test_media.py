@@ -1,3 +1,4 @@
+from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -6,6 +7,7 @@ from urllib.parse import urlsplit
 from PIL import Image, ImageCms
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from reportlab.pdfgen import canvas
 from rest_framework.test import APIClient
 
@@ -97,6 +99,59 @@ class ProductMediaTests(TestCase):
         self.assertFalse(self.client.patch(star, {'is_starred': False}, format='json').data['is_starred'])
         featured.refresh_from_db()
         self.assertIsNone(featured.starred_at)
+
+    def test_dealer_browse_prioritizes_starred_groups_and_products_before_pagination(self):
+        from .models import SubCategory
+
+        self.brand.name = 'Anchor'
+        self.brand.save(update_fields=['name'])
+        plain_group = SubCategory.objects.create(brand=self.brand, name='Accessories', display_order=1)
+        starred_group = SubCategory.objects.create(brand=self.brand, name='Penta Modular', display_order=9)
+        second_starred_group = SubCategory.objects.create(brand=self.brand, name='Sockets', display_order=5)
+        now = timezone.now()
+
+        def add(code, group, age=None, **fields):
+            data = dict(
+                brand_category=self.product.brand_category, name=f'Fixture {code}', code=code,
+                unit='each', state='PUBLISHED', catalogue_price='25', currency='INR',
+                curated_sub_category=group, is_starred=age is not None,
+                starred_at=now - timedelta(days=age) if age is not None else None,
+            )
+            return Product.objects.create(**(data | fields))
+
+        plain = add('P-0', plain_group)
+        unstarred = add('P-1', starred_group)
+        older = add('P-2', starred_group, 3)
+        newest = add('P-3', starred_group, 1)
+        other = add('P-4', second_starred_group, 2)
+        add('P-5', plain_group, 0, moderation_state='HIDDEN')
+        add('P-6', None, 0)
+
+        route = '/api/v1/catalogue/items/'
+        scope = {'scope': 'dealer_priced'}
+        brand = {'brand': self.brand.pk}
+        groups = self.public.get(route, scope | brand | {'facets': 'sub_categories'}).data
+        self.assertEqual(groups, {'count': 5, 'sub_categories': [
+            {'id': str(starred_group.pk), 'name': 'Penta Modular', 'count': 3},
+            {'id': str(second_starred_group.pk), 'name': 'Sockets', 'count': 1},
+            {'id': str(plain_group.pk), 'name': 'Accessories', 'count': 1},
+        ]})
+
+        for endpoint in (route, '/api/v1/catalogue/products'):
+            for filters, expected in (
+                ({}, [newest, other, older, plain, unstarred]),
+                (brand, [newest, other, older, plain, unstarred]),
+                ({'category': self.category.pk}, [newest, other, older, plain, unstarred]),
+                (brand | {'sub_category': starred_group.pk}, [newest, older, unstarred]),
+            ):
+                with self.subTest(endpoint=endpoint, filters=filters):
+                    first = self.public.get(endpoint, scope | filters | {'page_size': 2}).data
+                    second = self.public.get(endpoint, scope | filters | {'page_size': 2, 'page': 2}).data
+                    self.assertEqual(first['count'], len(expected))
+                    self.assertEqual([row['id'] for row in first['results'] + second['results']],
+                                     [item.pk for item in expected[:4]])
+                    self.assertNotIn('is_starred', first['results'][0])
+                    self.assertNotIn('starred_at', first['results'][0])
 
     def test_priced_catalogue_search_ranks_matches_before_pagination(self):
         self.brand.name = 'Ziva 1 Way Switch 68001'
