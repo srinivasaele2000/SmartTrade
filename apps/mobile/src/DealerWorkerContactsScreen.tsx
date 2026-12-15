@@ -1,5 +1,5 @@
 import {CheckedBox, EmptyBox} from './icons';
-import {trade} from './trade-theme';
+import {font, trade} from './trade-theme';
 import {useCallback, useState} from 'react';
 import {ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {Button} from './Button';
@@ -12,13 +12,13 @@ import {useResource} from './useResource';
 export const onboardingStyles = StyleSheet.create({
   screen: {flex: 1},
   content: {padding: trade.gutter, gap: 10},
-  title: {fontSize: 14, lineHeight: 26, color: trade.ink, fontWeight: '800'},
-  kicker: {fontSize: 11, color: trade.accent, fontWeight: '800', letterSpacing: 1},
+  title: {fontFamily: font.displayHeavy, fontSize: 14, lineHeight: 26, color: trade.ink, },
+  kicker: {fontFamily: font.bold, fontSize: 11, color: trade.accent, letterSpacing: 1},
   card: {backgroundColor: trade.surface, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: trade.border, gap: 8},
-  label: {color: trade.heading, fontSize: 14, lineHeight: 19, fontWeight: '700'},
-  body: {color: trade.secondary, fontSize: 13, lineHeight: 19},
+  label: {fontFamily: font.bold, color: trade.heading, fontSize: 14, lineHeight: 19, },
+  body: {fontFamily: font.regular, color: trade.secondary, fontSize: 13, lineHeight: 19},
   error: {color: trade.danger},
-  input: {borderWidth: 1, borderColor: trade.border, borderRadius: 9, minHeight: 44, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, color: trade.ink},
+  input: {fontFamily: font.regular, borderWidth: 1, borderColor: trade.border, borderRadius: 9, minHeight: 44, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, color: trade.ink},
   row: {flexDirection: 'row', alignItems: 'center', gap: 8},
   checkbox: {minHeight: 52, paddingVertical: 8},
   checkboxText: {flex: 1, color: trade.heading, lineHeight: 19},

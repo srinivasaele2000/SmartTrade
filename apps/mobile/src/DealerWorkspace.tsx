@@ -1,5 +1,5 @@
 import {SHOW_DEALER_INCOMING_COMMERCIAL_MODULES} from './featureFlags';
-import {trade} from './trade-theme';
+import {font, trade} from './trade-theme';
 import {Button} from './Button';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {DealerActivity} from './DealerActivity';
@@ -167,6 +167,6 @@ function Workspace({api, token, expired, onOpenOrders}: {api: ApiClient; token: 
     </>}
   </ScrollView>;
 }
-const s = StyleSheet.create({phoneInput: {flex: 1}, prefix: {padding: 12, borderRadius: 8, backgroundColor: trade.successTint, color: trade.ink, fontWeight: '700'},
-  content: { padding: trade.gutter, paddingBottom: 64, gap: 8 }, kicker: { color: trade.accent, fontWeight: '800', letterSpacing: 1.5 }, title: { color: trade.ink, fontSize: 17, fontWeight: '800' }, heading: { fontSize: 14, fontWeight: '700', color: trade.ink }, label: { fontWeight: '700', color: trade.heading }, body: { fontSize: 13, lineHeight: 19, color: trade.secondary }, card: { backgroundColor: trade.surface, borderRadius: 16, padding: trade.gutter, borderWidth: 1, borderColor: trade.border, gap: 8 }, row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },     field: { gap: 6 }, input: { minHeight: 48, borderWidth: 1, borderColor: trade.border, borderRadius: 10, padding: 12, fontSize: 13, color: trade.ink }, notice: { padding: 12, backgroundColor: trade.successTint, color: trade.heading, lineHeight: 19 }, error: { color: trade.danger, lineHeight: 19 }, divider: { borderTopWidth: 1, borderColor: trade.border, paddingTop: 12, gap: 8 }, price: { color: trade.accent, fontWeight: '700', fontSize: 14 },
+const s = StyleSheet.create({phoneInput: {fontFamily: font.regular, flex: 1}, prefix: {fontFamily: font.bold, padding: 12, borderRadius: 8, backgroundColor: trade.successTint, color: trade.ink, },
+  content: { padding: trade.gutter, paddingBottom: 64, gap: 8 }, kicker: {fontFamily: font.bold, color: trade.accent, letterSpacing: 1.5 }, title: {fontFamily: font.displayHeavy, color: trade.ink, fontSize: 17, }, heading: {fontFamily: font.displayBold, fontSize: 14, color: trade.ink }, label: {fontFamily: font.bold, color: trade.heading }, body: {fontFamily: font.regular, fontSize: 13, lineHeight: 19, color: trade.secondary }, card: { backgroundColor: trade.surface, borderRadius: 16, padding: trade.gutter, borderWidth: 1, borderColor: trade.border, gap: 8 }, row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },     field: { gap: 6 }, input: {fontFamily: font.regular, minHeight: 48, borderWidth: 1, borderColor: trade.border, borderRadius: 10, padding: 12, fontSize: 13, color: trade.ink }, notice: { padding: 12, backgroundColor: trade.successTint, color: trade.heading, lineHeight: 19 }, error: { color: trade.danger, lineHeight: 19 }, divider: { borderTopWidth: 1, borderColor: trade.border, paddingTop: 12, gap: 8 }, price: {fontFamily: font.displayBold, color: trade.accent, fontSize: 14 },
 });

@@ -1,4 +1,4 @@
-import {trade} from './trade-theme';
+import {font, trade} from './trade-theme';
 import {Button} from './Button';
 import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -78,4 +78,4 @@ export default function CompanyCatalogue({api,token,writable,expired,refreshComp
   </>}
  </ScrollView>;
 }
-const s=StyleSheet.create({content:{padding: trade.gutter,gap: 8,paddingBottom:80},kicker:{fontWeight:'800',color:trade.accent,letterSpacing:1},title:{fontSize: 17,fontWeight:'800',color:trade.ink},heading:{fontSize: 14,fontWeight:'700',color:trade.ink},label:{fontWeight:'700',color:trade.heading},card:{padding: trade.gutter,gap: 8,borderRadius:16,borderWidth:1,borderColor:trade.border,backgroundColor:trade.surface},field:{gap:7},input:{minHeight:48,borderWidth:1,borderColor:trade.border,padding:12,borderRadius:10,color:trade.ink,fontSize: 13},wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},notice:{padding:12,backgroundColor:trade.successTint,color:trade.heading,lineHeight: 19},error:{color:trade.danger,lineHeight: 19},muted:{color:trade.secondary,lineHeight: 19}});
+const s=StyleSheet.create({content:{padding: trade.gutter,gap: 8,paddingBottom:80},kicker: {fontFamily: font.medium, fontWeight:'800',color:trade.accent,letterSpacing:1},title: {fontFamily: font.medium, fontSize: 17,fontWeight:'800',color:trade.ink},heading: {fontFamily: font.medium, fontSize: 14,fontWeight:'700',color:trade.ink},label: {fontFamily: font.medium, fontWeight:'700',color:trade.heading},card:{padding: trade.gutter,gap: 8,borderRadius:16,borderWidth:1,borderColor:trade.border,backgroundColor:trade.surface},field:{gap:7},input: {fontFamily: font.regular, minHeight:48,borderWidth:1,borderColor:trade.border,padding:12,borderRadius:10,color:trade.ink,fontSize: 13},wrap:{flexDirection:'row',flexWrap:'wrap',gap:8},notice:{padding:12,backgroundColor:trade.successTint,color:trade.heading,lineHeight: 19},error:{color:trade.danger,lineHeight: 19},muted:{color:trade.secondary,lineHeight: 19}});

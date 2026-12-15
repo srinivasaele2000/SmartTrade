@@ -10,7 +10,7 @@ import {ApiError, type ApiClient} from './api';
 import {istDateTime} from './india';
 import {openLocalPdf} from './open-local-pdf';
 import {pickBrowserFile} from './pick-browser-file';
-import {trade} from './trade-theme';
+import {font, trade} from './trade-theme';
 
 const base = '/messages/dealer/';
 const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
@@ -205,12 +205,12 @@ export default function SupportChat({api, token}: {api: ApiClient; token: string
 
 const s = StyleSheet.create({
   screen: {flex: 1}, timeline: {padding: trade.gutter, gap: 10, maxWidth: 860, width: '100%', alignSelf: 'center'},
-  bubble: {alignSelf: 'flex-start', maxWidth: '88%', borderRadius: 12, backgroundColor: trade.surface,
+  bubble: {alignSelf: 'flex-start', maxWidth: '88%', borderRadius: 16, backgroundColor: trade.surface,
     borderColor: trade.border, borderWidth: 1, padding: 10, gap: 4},
   mine: {alignSelf: 'flex-end', backgroundColor: trade.successTint},
-  body: {color: trade.ink, fontSize: 14}, meta: {color: trade.secondary, fontSize: 12},
+  body: {fontFamily: font.regular, color: trade.ink, fontSize: 14}, meta: {fontFamily: font.medium, color: trade.secondary, fontSize: 12},
   image: {width: 200, height: 150, maxWidth: '100%'},
-  input: {color: trade.ink, backgroundColor: trade.input, minHeight: 44, maxHeight: 110, borderWidth: 1, borderColor: trade.border, borderRadius: 8, padding: 8},
+  input: {fontFamily: font.regular, color: trade.ink, backgroundColor: trade.input, minHeight: 44, maxHeight: 110, borderWidth: 1, borderColor: trade.border, borderRadius: 8, padding: 8},
   actions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4, marginTop: 4},
   error: {flex: 1, color: trade.danger},
 });

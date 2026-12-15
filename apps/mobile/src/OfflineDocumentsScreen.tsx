@@ -1,5 +1,5 @@
 import {showAlert} from './platform-alert';
-import {trade} from './trade-theme';
+import {font, cardElevation, trade} from './trade-theme';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, AppState, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -93,11 +93,11 @@ export default function OfflineDocumentsScreen({accountId, onFilesChanged}: {acc
 }
 
 const styles = StyleSheet.create({
-  content: {padding: trade.gutter, gap: 8}, title: {fontSize: 17, color: trade.ink, fontWeight: '800'},
-  heading: {fontSize: 17, color: trade.ink, fontWeight: '800'},
-  card: {backgroundColor: trade.surface, borderRadius: 14, borderWidth: 1, borderColor: trade.border, padding: trade.gutter, gap: 8},
+  content: {padding: trade.gutter, gap: 8}, title: {fontFamily: font.displayHeavy, fontSize: 17, color: trade.ink, },
+  heading: {fontFamily: font.displayHeavy, fontSize: 17, color: trade.ink, },
+  card: {backgroundColor: trade.surface, ...cardElevation, borderRadius: trade.cardRadius, borderWidth: 1, borderColor: trade.border, padding: trade.gutter, gap: 8},
   summary: {padding: trade.gutter, gap: 6, borderRadius: 14, backgroundColor: trade.successTint},
-  summaryCount: {fontSize: 13, color: trade.accent, fontWeight: '800'},
+  summaryCount: {fontFamily: font.bold, fontSize: 13, color: trade.accent, },
   row: {flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8},
   tag: {backgroundColor: trade.input, color: trade.heading, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10},
   error: {color: trade.danger},

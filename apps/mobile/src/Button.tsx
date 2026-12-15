@@ -1,7 +1,7 @@
 import {useRef, useState} from 'react';
 import {ActivityIndicator, Pressable, StyleSheet, Text, View} from 'react-native';
 import {ArrowLeft, ArrowRight, BagFilled, Calculator, Check, CloudOffline, FileText, Grid, GridFilled, UserFilled, List, Layers, Messages, Minus, Receipt, Download, Edit3, Eye, FilePlus2, LogOut, Plus, RefreshCw, Save, Search, Send, ShoppingBag, Trash2, User, X, type TradeIcon} from './icons';
-import {trade} from './trade-theme';
+import {font, typography, trade} from './trade-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'destructive' | 'navigation';
 export type ButtonIcon = 'back' | 'next' | 'check' | 'download' | 'edit' | 'view' | 'file' | 'logout' | 'plus' | 'refresh' | 'save' | 'search' | 'send' | 'delete' | 'close' | 'browse' | 'account' | 'grid' | 'layers' | 'calculator' | 'receipt' | 'messages' | 'minus' | 'list' | 'catalogues' | 'offline-docs';
@@ -12,7 +12,7 @@ export const buttonPalette = {
   tertiary: {backgroundColor:'transparent', borderColor:'transparent', color:trade.accent},
   destructive: {backgroundColor:'#B42318', borderColor:'#B42318', color:'#FFFFFF'},
   navigation: {backgroundColor:trade.input, borderColor:trade.border, color:trade.secondary},
-  selected: {backgroundColor:trade.accentTint, borderColor:trade.accent, color:trade.accent},
+  selected: {backgroundColor:trade.chrome, borderColor:trade.chrome, color:trade.onChrome},
   disabled: {backgroundColor:trade.screen, borderColor:trade.border, color:trade.muted},
 } as const;
 
@@ -56,15 +56,15 @@ export function Button({title,onPress,variant='secondary',icon,disabled=false,lo
   </Pressable>;
 }
 const s=StyleSheet.create({
-  button:{minHeight:48,paddingVertical:8,paddingHorizontal:12,borderRadius:9,borderWidth:1,justifyContent:'center',maxWidth:'100%',flexShrink:1},
-  navigation:{borderRadius:20,paddingHorizontal:12},
-  compact:{minHeight:28,minWidth:40,paddingVertical:3,paddingHorizontal:8,borderRadius:trade.radius},
+  button:{minHeight:48,paddingVertical:8,paddingHorizontal:12,borderRadius:12,borderWidth:1,justifyContent:'center',maxWidth:'100%',flexShrink:1},
+  navigation:{borderRadius:trade.pillRadius,paddingHorizontal:12},
+  compact:{minHeight:28,minWidth:40,paddingVertical:3,paddingHorizontal:8},
   gridIconOnly:{minHeight:40,minWidth:0,paddingHorizontal:0,paddingVertical:2,borderRadius:5},
   content:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6},
   start:{justifyContent:'flex-start'},
   mobileTab:{flex:1,minWidth:0,paddingHorizontal:2},
   vertical:{flexDirection:'column',gap:2},
-  label:{fontSize:13,fontWeight:'600',lineHeight:18,textAlign:'center',flexShrink:1},
-  badge:{backgroundColor:trade.accent,color:trade.onChrome,borderRadius:10,paddingHorizontal:6,fontSize:11,fontWeight:'800'},
+  label: {fontFamily: font.displayBold, fontSize:13,lineHeight:18,textAlign:'center',flexShrink:1},
+  badge: {...typography.badgeText, backgroundColor:trade.accent,color:trade.onChrome,borderRadius:10,paddingHorizontal:6},
   pressed:{opacity:0.78,transform:[{scale:0.99}]},
 });

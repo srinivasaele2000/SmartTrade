@@ -1,3 +1,4 @@
+import {useAppFonts} from './src/app-fonts';
 import {ArrowRight, BrandMark, Search} from './src/icons';
 import {showAlert} from './src/platform-alert';
 import {SHOW_DEALER_INCOMING_COMMERCIAL_MODULES} from './src/featureFlags';
@@ -38,7 +39,7 @@ import type {Account} from './src/auth';
 import type { DraftLine } from './src/enquiries';
 import { useResource } from './src/useResource';
 import { inr, indianPinDigits, INDIAN_PIN, PIN_HELP } from './src/india';
-import {trade, tradeType} from './src/trade-theme';
+import {font, cardElevation, trade, tradeType} from './src/trade-theme';
 
 const configuredApi = process.env.EXPO_PUBLIC_API_URL?.trim();
 const api = new ApiClient(Platform.OS === 'web'
@@ -529,18 +530,18 @@ function Journey({startAtCatalogues}: {startAtCatalogues: boolean}) {
       selected={screen.name === 'account'} onPress={() => session.account ? setScreen({name: 'account'}) : signIn()} /></View>
   </>}</View>}</KeyboardAvoidingView></View></SafeAreaView>;
 }
-export default function App() { return <SafeAreaProvider initialMetrics={initialWindowMetrics}><StatusBar barStyle="light-content" /><SessionProvider api={api}><AppRoutes /></SessionProvider></SafeAreaProvider>; }
+export default function App() { useAppFonts(); return <SafeAreaProvider initialMetrics={initialWindowMetrics}><StatusBar barStyle="light-content" /><SessionProvider api={api}><AppRoutes /></SessionProvider></SafeAreaProvider>; }
 
 const s = StyleSheet.create({
   browseHeader: {paddingHorizontal: trade.gutter, paddingVertical: 6, gap: 6, backgroundColor: trade.surface, borderBottomWidth: 1, borderColor: trade.border},
   searchRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  searchInput: {flex: 1, minWidth: 0, minHeight: 42, paddingVertical: 6, backgroundColor: trade.input},
+  searchInput: {fontFamily: font.regular, flex: 1, minWidth: 0, minHeight: 42, paddingVertical: 6, backgroundColor: trade.input},
   chipRow: {gap: 6, alignItems: 'center', paddingVertical: 4},
-  chip: {minHeight: 28, justifyContent: 'center', borderRadius: 14, borderWidth: 1, borderColor: trade.border, backgroundColor: trade.surface, paddingHorizontal: 10, paddingVertical: 4},
+  chip: {minHeight: 28, justifyContent: 'center', borderRadius: trade.pillRadius, borderWidth: 1, borderColor: trade.border, backgroundColor: trade.surface, paddingHorizontal: 10, paddingVertical: 4},
   chipSelected: {backgroundColor: trade.accent, borderColor: trade.accent},
-  chipLabel: {color: trade.ink, fontSize: 12, fontWeight: '700'},
+  chipLabel: {fontFamily: font.bold, color: trade.ink, fontSize: 12, },
   countBadge: {...tradeType.meta, backgroundColor: trade.accentTint, color: trade.accent, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4},
-  chipLabelSelected: {color: trade.screen},
+  chipLabelSelected: {fontFamily: font.medium, color: trade.screen},
   browseContent: {paddingHorizontal: trade.gutter, gap: 6},
   locationFields: {flexDirection: 'row', gap: 8, alignItems: 'flex-start'},
   flexColumn: {flex: 1, minWidth: 0, gap: 3},
@@ -567,14 +568,14 @@ const s = StyleSheet.create({
   utility: {backgroundColor: trade.surface, flexWrap: 'wrap', paddingVertical: 8},
   utilityTitle: {color: trade.ink},
   utilitySearch: {flex: 1, minWidth: 220, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: trade.border, backgroundColor: trade.input, borderRadius: 8},
-  utilityInput: {flex: 1, minWidth: 0, paddingHorizontal: 10, minHeight: 40, color: trade.ink},
+  utilityInput: {fontFamily: font.regular, flex: 1, minWidth: 0, paddingHorizontal: 10, minHeight: 40, color: trade.ink},
   bottomTabs: {minHeight: 62, flexDirection: 'row', alignItems: 'center', paddingHorizontal: trade.gutter, gap: 4, justifyContent: 'center', backgroundColor: trade.chrome, borderTopWidth: 1, borderColor: trade.border},
   tabCell: {flex: 1, maxWidth: 360, paddingVertical: 5},
-  accountMenu: {backgroundColor: trade.surface, paddingHorizontal: trade.gutter, paddingTop: 8, borderWidth: 1, borderColor: trade.border, borderRadius: 16, width: '100%', maxWidth: 760, alignSelf: 'center'},
+  accountMenu: {backgroundColor: trade.surface, paddingHorizontal: trade.gutter, paddingTop: 8, borderWidth: 1, borderColor: trade.border, borderRadius: trade.cardRadius, ...cardElevation, width: '100%', maxWidth: 760, alignSelf: 'center'},
   profileSummary: {gap: 4, marginBottom: 6},
   menuRow: {minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, borderBottomWidth: 1, borderColor: trade.border},
   menuPressed: {backgroundColor: trade.accentTint},
-  body: { fontSize: 14, lineHeight: 20, color: trade.secondary }, muted: { color: trade.secondary, fontSize: 12, lineHeight: 17 }, label: { fontWeight: '700', color: trade.ink, fontSize: 14 }, price: { color: trade.accent, fontSize: 17, fontWeight: '700' }, link: { color: trade.accent, fontSize: 14, fontWeight: '600' },
-  panel: { backgroundColor: trade.surface, borderWidth: 1, borderColor: trade.border, borderRadius: trade.radius, padding: trade.gutter, gap: 6 }, field: { gap: 4 }, input: { borderWidth: 1, borderColor: trade.border, borderRadius: trade.radius, paddingHorizontal: 12, paddingVertical: 7, minHeight: 40, fontSize: 13, color: trade.ink, backgroundColor: trade.surface },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, error: { color: trade.danger, fontSize: 14, lineHeight: 20 },
+  body: {fontFamily: font.regular, fontSize: 14, lineHeight: 20, color: trade.secondary }, muted: {fontFamily: font.medium, color: trade.secondary, fontSize: 12, lineHeight: 17 }, label: {fontFamily: font.bold, color: trade.ink, fontSize: 14 }, price: {fontFamily: font.displayBold, color: trade.accent, fontSize: 17, }, link: {fontFamily: font.medium, color: trade.accent, fontSize: 14, },
+  panel: { backgroundColor: trade.surface, borderWidth: 1, borderColor: trade.border, borderRadius: trade.radius, padding: trade.gutter, gap: 6 }, field: { gap: 4 }, input: {fontFamily: font.regular, borderWidth: 1, borderColor: trade.border, borderRadius: trade.radius, paddingHorizontal: 12, paddingVertical: 7, minHeight: 40, fontSize: 13, color: trade.ink, backgroundColor: trade.surface },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }, wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 }, error: {fontFamily: font.medium, color: trade.danger, fontSize: 14, lineHeight: 20 },
 });

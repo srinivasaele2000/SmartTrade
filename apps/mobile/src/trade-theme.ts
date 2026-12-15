@@ -1,11 +1,12 @@
-import {theme} from './theme.ts';
+import {theme, typography} from './theme.ts';
 
+export {font, typography, cardElevation} from './theme.ts';
 export const trade = {...theme, heading: theme.ink} as const;
 
 export const tradeType = {
-  title: {fontSize: 20, lineHeight: 25, fontWeight: '600', color: trade.ink},
-  section: {fontSize: 16, lineHeight: 21, fontWeight: '600', color: trade.heading},
-  row: {fontSize: 13, lineHeight: 17, fontWeight: '600', color: trade.ink},
-  meta: {fontSize: 11, lineHeight: 14, color: trade.secondary},
-  price: {fontSize: 14, lineHeight: 18, fontWeight: '700', color: trade.ink, fontVariant: ['tabular-nums']},
+  title: {...typography.headingLg, color: trade.ink},
+  section: {...typography.headingMd, color: trade.heading},
+  row: {...typography.titleSm, color: trade.ink},
+  meta: {...typography.caption, color: trade.secondary},
+  price: {...typography.priceTag, color: trade.ink},
 } satisfies Record<string, import('react-native').TextStyle>;

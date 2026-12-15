@@ -5,7 +5,7 @@ import {Button} from './Button';
 import type {ApiClient} from './api';
 import {estimatePage, generalItemPrice, type GeneralItem, type EstimateLine} from './dealer-estimates';
 import {inr} from './india';
-import {trade, tradeType} from './trade-theme';
+import {font, cardElevation, trade, tradeType} from './trade-theme';
 import {useHistoryPage} from './useHistoryPage';
 import {useDebouncedSearch} from './useDebouncedSearch';
 
@@ -117,9 +117,9 @@ export default function GeneralItems({api, token, items, initiallyAdding, addReq
 }
 
 const s = StyleSheet.create({
-  section: {gap: 9}, card: {borderWidth: 1, borderColor: trade.border, borderRadius: 10, backgroundColor: trade.surface, padding: 12, gap: 7},
-  input: {minHeight: 44, paddingHorizontal: 9, color: trade.ink, borderWidth: 1, borderColor: trade.border, borderRadius: 8},
+  section: {gap: 9}, card: {borderWidth: 1, borderColor: trade.border, borderRadius: trade.cardRadius, backgroundColor: trade.surface, ...cardElevation, padding: 12, gap: 7},
+  input: {fontFamily: font.regular, minHeight: 44, paddingHorizontal: 9, color: trade.ink, borderWidth: 1, borderColor: trade.border, borderRadius: 8},
   row: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6},
-  pill: {fontSize: 12, color: trade.heading, backgroundColor: trade.successTint, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3},
+  pill: {fontFamily: font.medium, fontSize: 12, color: trade.heading, backgroundColor: trade.successTint, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3},
   error: {color: trade.danger},
 });

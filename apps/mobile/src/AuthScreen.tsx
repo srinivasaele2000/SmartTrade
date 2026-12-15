@@ -11,7 +11,7 @@ import {registerDealer} from './dealer-onboarding';
 import RoleSelectScreen from './RoleSelectScreen';
 import {WorkforceFields} from './WorkforceProfileScreen';
 import {isWorkforce, profileInput, saveWorkforceProfile, workforce, type ProfileDraft} from './workforce-profile';
-import {trade, tradeType} from './trade-theme';
+import {font, cardElevation, typography, trade, tradeType} from './trade-theme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 export default function AuthScreen({ api, done }: { api: ApiClient; done: (profile: Account, registered: boolean) => void }) {
@@ -118,18 +118,18 @@ export default function AuthScreen({ api, done }: { api: ApiClient; done: (profi
 const s = StyleSheet.create({
   screen: {flex: 1},
   phone: {flexDirection: 'row', gap: 8, alignItems: 'center'},
-  prefix: {backgroundColor: trade.accentTint, color: trade.accent, padding: 10, borderRadius: 8, fontWeight: '700'},
-  phoneInput: {flex: 1, minWidth: 0},
+  prefix: {fontFamily: font.bold, backgroundColor: trade.accentTint, color: trade.accent, padding: 10, borderRadius: 8, },
+  phoneInput: {fontFamily: font.regular, flex: 1, minWidth: 0},
   content: {padding: trade.gutter, flexGrow: 1, justifyContent: 'center'},
   kicker: {...tradeType.meta, fontWeight: '700', letterSpacing: 1},
-  title: {...tradeType.title, fontSize: 27, lineHeight: 34},
+  title: {...typography.headingXl, fontSize: 27, lineHeight: 34},
   brandMark: {width: 48, height: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: trade.accentTint, marginBottom: 6},
-  card: {width: '100%', maxWidth: 460, alignSelf: 'center', backgroundColor: trade.surface,
+  card: {width: '100%', maxWidth: 460, alignSelf: 'center', backgroundColor: trade.surface, ...cardElevation,
     padding: 22, gap: 12, borderRadius: 20, borderColor: trade.border, borderWidth: 1,
     elevation: 4, shadowColor: '#000', shadowOffset: {width: 0, height: 6}, shadowOpacity: 0.28, shadowRadius: 18},
   label: tradeType.row,
-  input: {borderWidth: 1, borderColor: trade.border, paddingHorizontal: 12, paddingVertical: 7, borderRadius: trade.radius, fontSize: 13, minHeight: 44, color: trade.ink, backgroundColor: trade.input},
+  input: {fontFamily: font.regular, borderWidth: 1, borderColor: trade.border, paddingHorizontal: 12, paddingVertical: 7, borderRadius: trade.radius, fontSize: 13, minHeight: 44, color: trade.ink, backgroundColor: trade.input},
   row: {flexDirection: 'row', flexWrap: 'wrap', gap: 8},
-  notice: {backgroundColor: trade.successTint, padding: 8, color: trade.ink, fontSize: 13, lineHeight: 19},
-  error: {color: trade.danger, fontSize: 13, lineHeight: 19},
+  notice: {fontFamily: font.medium, backgroundColor: trade.successTint, padding: 8, color: trade.ink, fontSize: 13, lineHeight: 19},
+  error: {fontFamily: font.medium, color: trade.danger, fontSize: 13, lineHeight: 19},
 });

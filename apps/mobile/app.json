@@ -23,6 +23,7 @@
       "output": "single"
     },
     "plugins": [
+      "expo-font",
       "expo-sharing",
       "expo-secure-store",
       ["expo-image-picker", {"cameraPermission": "Take a photo to attach to a SmartTrade support message.", "photosPermission": "Choose a photo to attach to a SmartTrade support message.", "microphonePermission": false}]

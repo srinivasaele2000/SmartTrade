@@ -62,6 +62,7 @@ function moduleWith(states, account = null, screen, scheme = 'light', flags = fe
     './src/CatalogueBrowseCards': cards.exports,
     './src/catalogue-browse': browseModule,
     './src/trade-theme': theme,
+    './src/app-fonts': {useAppFonts() {}},
     './src/Onboarding': {PersonalProfile: () => null},
     react: {...React, useState: value => {
       if (initializedRoute || !value?.name) return React.useState(value);

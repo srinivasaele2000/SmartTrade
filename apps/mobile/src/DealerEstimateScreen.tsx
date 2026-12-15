@@ -21,7 +21,7 @@ import {openLocalPdf} from './open-local-pdf';
 import {clampedItemDiscount, rounded, rupees, scaled, estimateLineKey, estimateNetRate, estimatePage, estimateTotals, generalItemPrice, validItemDiscount, type Bill, type CatalogueItem, type Estimate, type EstimateLine, type GeneralItem} from './dealer-estimates';
 import GeneralItems from './GeneralItems';
 import {customerPdfHtml} from './customer-estimate-pdf';
-import {trade, tradeType} from './trade-theme';
+import {font, trade, tradeType} from './trade-theme';
 import DealerCatalogueBrowser from './DealerCatalogueBrowser';
 
 const estimatesPath = '/dealers/estimates/';
@@ -289,7 +289,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
             {line ? <View style={itemStyles.cardStepper}>
               <Button variant="tertiary" gridIconOnly icon="minus" title="Decrease quantity" disabled={busy || finalized}
                 accessibilityLabel={`Decrease quantity of ${item.name}`} onPress={() => step(-1)} />
-              <Text style={tradeType.row}>{line.quantity}</Text>
+              <Text style={tradeType.price}>{line.quantity}</Text>
               <Button variant="tertiary" gridIconOnly icon="plus" title="Increase quantity" disabled={busy || finalized}
                 accessibilityLabel={`Increase quantity of ${item.name}`} onPress={() => step(1)} />
             </View> : <Button variant="primary" compact icon="plus" title="+ Add" displayTitle="Add" disabled={busy || finalized}
@@ -556,7 +556,7 @@ const itemStyles = StyleSheet.create({
   estimateContent: {paddingBottom: 18},
   customerFields: {gap: 12, paddingTop: 6},
   field: {width: '100%', gap: 4},
-  customerInput: {minHeight: 44, borderWidth: 1, borderColor: trade.border, borderRadius: 8,
+  customerInput: {fontFamily: font.regular, minHeight: 44, borderWidth: 1, borderColor: trade.border, borderRadius: 8,
     paddingHorizontal: 10, color: trade.ink, backgroundColor: trade.input},
   footerTotal: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingBottom: 5},
   footerActions: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center', gap: 6},
@@ -564,12 +564,12 @@ const itemStyles = StyleSheet.create({
   modalBackdrop: {flex: 1, backgroundColor: '#0008'},
   modalContent: {flexGrow: 1, justifyContent: 'flex-end', padding: 12},
   modalCard: {width: '100%', maxWidth: 480, alignSelf: 'center'},
-  discountInput: {width: '100%', minHeight: 44, borderWidth: 1, borderRadius: 6,
+  discountInput: {fontFamily: font.regular, width: '100%', minHeight: 44, borderWidth: 1, borderRadius: 6,
     borderColor: trade.border, textAlign: 'right', paddingHorizontal: 4, fontSize: 12, color: trade.ink},
-  cardStepper: {flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: trade.input, borderRadius: 8, paddingHorizontal: 2},
+  cardStepper: {flexDirection: 'row', alignItems: 'center', gap: 2, backgroundColor: trade.accentTint, borderRadius: 12, paddingHorizontal: 2},
   details: {flex: 1, minWidth: 0, gap: 3},
   quantityCell: {width: '100%', alignItems: 'center'},
   quantity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center'},
-  quantityInput: {width: 28, minHeight: 40, textAlign: 'center', paddingHorizontal: 0, fontSize: 11, color: trade.ink},
+  quantityInput: {fontFamily: font.regular, width: 28, minHeight: 40, textAlign: 'center', paddingHorizontal: 0, fontSize: 11, color: trade.ink},
   actions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 6},
 });

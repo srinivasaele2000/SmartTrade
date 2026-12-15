@@ -1,3 +1,4 @@
+import * as theme from '../src/trade-theme.ts';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -46,7 +47,7 @@ function fixture(platform = 'android', groups = []) {
   const imports = {
     react, 'react-native': native, 'react/jsx-runtime': {jsx, jsxs: jsx, Fragment: 'fragment'},
     './icons': new Proxy({}, {get: () => 'Icon'}),
-    './trade-theme': {trade: {}, tradeType: {}},
+    './trade-theme': theme,
     './Button': {Button: props => jsx('Button', props)},
     './HistoryPager': {HistoryPager: () => null},
     './useResource': {useResource: () => ({state: {status: 'ready', data: {count: 2, sub_categories: groups}}})},

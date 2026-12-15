@@ -1,4 +1,4 @@
-import {trade} from './trade-theme';
+import {font, trade} from './trade-theme';
 import {Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Button} from './Button';
@@ -31,9 +31,9 @@ export default function RoleSelectScreen({choose, cancel}: {choose: (role: Accou
   </ScrollView>;
 }
 const s = StyleSheet.create({
-  content: {padding: trade.gutter, gap: 10}, heading: {fontSize: 17, lineHeight: 26, fontWeight: '800', color: trade.ink},
+  content: {padding: trade.gutter, gap: 10}, heading: {fontFamily: font.displayHeavy, fontSize: 17, lineHeight: 26, color: trade.ink},
   cards: {flexDirection: 'row', flexWrap: 'wrap', gap: 10},
   card: {flexGrow: 1, flexBasis: 145, minHeight: 104, gap: 6, padding: 10, backgroundColor: trade.surface,
     borderColor: trade.border, borderWidth: 1, borderRadius: 12},
-  pressed: {backgroundColor: trade.accentTint}, title: {fontSize: 14, fontWeight: '800', color: trade.ink}, body: {color: trade.secondary, fontSize: 13, lineHeight: 19},
+  pressed: {backgroundColor: trade.accentTint}, title: {fontFamily: font.displayHeavy, fontSize: 14, color: trade.ink}, body: {fontFamily: font.regular, color: trade.secondary, fontSize: 13, lineHeight: 19},
 });

@@ -5,7 +5,7 @@ import {Button} from './Button';
 import {query, type ApiClient, type Page} from './api';
 import type {DraftLine} from './enquiries';
 import {inr} from './india';
-import {trade} from './trade-theme';
+import {font, trade} from './trade-theme';
 import {useCustomerLocation} from './useCustomerLocation';
 import {useResource} from './useResource';
 
@@ -22,9 +22,9 @@ type Props = {
 const styles = StyleSheet.create({
   content: {padding: trade.gutter, gap: 10},
   card: {backgroundColor: trade.surface, borderColor: trade.border, borderWidth: 1, borderRadius: 10, padding: 12, gap: 8},
-  title: {fontSize: 16, fontWeight: '700', color: trade.heading},
-  body: {fontSize: 13, color: trade.secondary},
-  input: {minHeight: 44, borderWidth: 1, borderColor: trade.border, borderRadius: 8, paddingHorizontal: 10, color: trade.ink},
+  title: {fontFamily: font.displayBold, fontSize: 16, color: trade.heading},
+  body: {fontFamily: font.regular, fontSize: 13, color: trade.secondary},
+  input: {fontFamily: font.regular, minHeight: 44, borderWidth: 1, borderColor: trade.border, borderRadius: 8, paddingHorizontal: 10, color: trade.ink},
   pills: {gap: 6, alignItems: 'center'},
 });
 

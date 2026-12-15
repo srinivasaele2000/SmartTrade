@@ -1,4 +1,4 @@
-import {trade} from './trade-theme';
+import {font, trade} from './trade-theme';
 import {StickyBottomBar} from './StickyBottomBar';
 import {Button} from './Button';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -108,4 +108,4 @@ export function OrderInvoiceDocument({order}: {order: Order}) {
   </>;
 }
 
-const s=StyleSheet.create({screen:{flex:1},content:{padding:trade.gutter,paddingBottom:60,gap:8},kicker:{color:trade.accent,fontWeight:'800'},title:{fontSize:17,fontWeight:'800',color:trade.ink},heading:{fontSize:14,fontWeight:'700',color:trade.ink},card:{padding:trade.gutter,borderWidth:1,borderColor:trade.border,borderRadius:14,gap:10,backgroundColor:trade.surface},label:{fontWeight:'700'},input:{borderWidth:1,borderColor:trade.border,padding:10,borderRadius:8},row:{flexDirection:'row',flexWrap:'wrap',gap:8},price:{fontSize:14,fontWeight:'700',color:trade.accent},notice:{color:trade.accent},error:{color:trade.danger}})
+const s=StyleSheet.create({screen:{flex:1},content:{padding:trade.gutter,paddingBottom:60,gap:8},kicker: {fontFamily: font.medium, color:trade.accent,fontWeight:'800'},title: {fontFamily: font.medium, fontSize:17,fontWeight:'800',color:trade.ink},heading: {fontFamily: font.medium, fontSize:14,fontWeight:'700',color:trade.ink},card:{padding:trade.gutter,borderWidth:1,borderColor:trade.border,borderRadius:14,gap:10,backgroundColor:trade.surface},label: {fontFamily: font.medium, fontWeight:'700'},input: {fontFamily: font.regular, borderWidth:1,borderColor:trade.border,padding:10,borderRadius:8},row:{flexDirection:'row',flexWrap:'wrap',gap:8},price: {fontFamily: font.medium, fontSize:14,fontWeight:'700',color:trade.accent},notice:{color:trade.accent},error:{color:trade.danger}})

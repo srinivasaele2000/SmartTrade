@@ -1,5 +1,5 @@
 import {Check, CheckedBox, EmptyBox} from './icons';
-import {trade} from './trade-theme';
+import {font, trade} from './trade-theme';
 import {StickyBottomBar} from './StickyBottomBar';
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {AccessibilityInfo, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
@@ -305,7 +305,7 @@ export function DealerContacts({api, token, editable, header}: Props & {header?:
 
 const styles = StyleSheet.create({
   screen: {flex: 1}, contactContent: {padding: trade.gutter, gap: 8},
-  phoneInput: {flex: 1}, prefix: {padding: 12, borderRadius: 8, backgroundColor: trade.successTint, color: trade.ink, fontWeight: '700'},
+  phoneInput: {fontFamily: font.regular, flex: 1}, prefix: {fontFamily: font.bold, padding: 12, borderRadius: 8, backgroundColor: trade.successTint, color: trade.ink, },
   milestone: {padding: trade.gutter, gap: 8, borderRadius: 10, backgroundColor: trade.successTint},
   celebration: {borderColor: "rgba(148, 163, 184, 0.20)", borderWidth: 1, backgroundColor: trade.successTint},
   celebrationTitle: {flex: 1},
@@ -315,10 +315,10 @@ const styles = StyleSheet.create({
   consentText: {flex: 1, color: trade.ink},
   content: {padding: 16},
   card: {backgroundColor: trade.surface, borderColor: trade.border, borderWidth: 1, borderRadius: 14, padding: 16, gap: 12},
-  heading: {fontSize: 14, fontWeight: '700', color: trade.ink},
+  heading: {fontFamily: font.displayBold, fontSize: 14, color: trade.ink},
   field: {gap: 5},
-  label: {fontWeight: '600', color: trade.ink},
-  input: {minHeight: 48, borderWidth: 1, borderColor: trade.border, borderRadius: 8, padding: 10, color: trade.ink},
+  label: {fontFamily: font.medium, color: trade.ink},
+  input: {fontFamily: font.regular, minHeight: 48, borderWidth: 1, borderColor: trade.border, borderRadius: 8, padding: 10, color: trade.ink},
   row: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8},
   error: {color: trade.danger},
 });

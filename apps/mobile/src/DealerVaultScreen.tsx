@@ -9,7 +9,7 @@ import {istDateTime} from './india';
 import {dealerCatalogueScope, fileSizeLabel, type LocalFileStatus} from './local-file-model';
 import {downloadLocalFile} from './local-files';
 import {openLocalPdf, openRemotePdf} from './open-local-pdf';
-import {trade, tradeType} from './trade-theme';
+import {font, cardElevation, trade, tradeType} from './trade-theme';
 import {useDebouncedSearch} from './useDebouncedSearch';
 import {useHistoryPage} from './useHistoryPage';
 
@@ -107,10 +107,10 @@ export default function DealerVaultScreen({api, token, accountId, files, onFiles
 const styles = StyleSheet.create({
   content: {padding: trade.gutter, gap: 12},
   toolbar: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center'},
-  input: {minWidth: 155, flex: 1, minHeight: 44, paddingHorizontal: 12, color: trade.ink,
+  input: {fontFamily: font.regular, minWidth: 155, flex: 1, minHeight: 44, paddingHorizontal: 12, color: trade.ink,
     backgroundColor: trade.surface, borderWidth: 1, borderColor: trade.border, borderRadius: trade.radius},
   card: {backgroundColor: trade.surface, borderWidth: 1, borderColor: trade.border,
-    borderRadius: trade.radius, padding: 12, gap: 8},
+    borderRadius: trade.cardRadius, ...cardElevation, padding: 12, gap: 8},
   brand: {color: trade.info, backgroundColor: trade.infoTint, alignSelf: 'flex-start', padding: 5, borderRadius: 5},
   saved: {color: trade.success, backgroundColor: trade.successTint, padding: 8, borderRadius: 5},
   error: {color: trade.danger},

@@ -9,7 +9,7 @@ import {HistoryPager} from './HistoryPager';
 import {useHistoryPage} from './useHistoryPage';
 import {useDebouncedSearch} from './useDebouncedSearch';
 import {useResource} from './useResource';
-import {trade, tradeType} from './trade-theme';
+import {font, cardElevation, trade, tradeType} from './trade-theme';
 
 type Choice = {id: string; name: string; categories?: Brand['categories']};
 type Facets = {count: number; sub_categories: {id: string; name: string; count: number}[]};
@@ -235,16 +235,16 @@ const styles = StyleSheet.create({
   heading: {gap: 8, alignItems: 'flex-start'},
   resultHeading: {backgroundColor: trade.surface, padding: 12, borderRadius: 14, borderLeftWidth: 3, borderLeftColor: trade.accent},
   search: {flexDirection: 'row', alignItems: 'center', gap: 8, padding: 7, paddingLeft: 12,
-    borderRadius: 14, borderWidth: 1, borderColor: trade.border, backgroundColor: trade.input},
-  input: {flex: 1, minWidth: 0, minHeight: 40, paddingHorizontal: 4, paddingVertical: 6, fontSize: 14, color: trade.ink},
+    borderRadius: trade.pillRadius, borderWidth: 1, borderColor: trade.border, backgroundColor: trade.input},
+  input: {fontFamily: font.regular, flex: 1, minWidth: 0, minHeight: 40, paddingHorizontal: 4, paddingVertical: 6, fontSize: 14, color: trade.ink},
   card: {flex: 1, minHeight: 100, padding: 10, gap: 6, borderWidth: 1, borderColor: trade.border,
-    borderRadius: 14, backgroundColor: trade.surface, elevation: 2, shadowOpacity: 0.2, shadowRadius: 6, shadowColor: '#000'},
+    borderRadius: trade.cardRadius, backgroundColor: trade.surface, ...cardElevation},
   cardTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
   pressed: {backgroundColor: trade.accentTint, borderColor: trade.accent},
   badge: {width: 34, height: 34, borderRadius: 9, backgroundColor: trade.accentTint, alignItems: 'center', justifyContent: 'center'},
-  initials: {fontSize: 12, fontWeight: '800', color: trade.accent},
-  choiceTitle: {fontSize: 13, lineHeight: 17, fontWeight: '700', color: trade.ink},
-  count: {alignSelf: 'flex-start', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 9,
+  initials: {fontFamily: font.bold, fontSize: 12, color: trade.accent},
+  choiceTitle: {fontFamily: font.displayBold, fontSize: 13, lineHeight: 17, color: trade.ink},
+  count: {fontFamily: font.medium, alignSelf: 'flex-start', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 9,
     backgroundColor: trade.input, fontSize: 11, color: trade.info, fontVariant: ['tabular-nums']},
   viewToggle: {flexDirection: 'row', gap: 8},
   filters: {alignItems: 'center', gap: 8, paddingVertical: 4},

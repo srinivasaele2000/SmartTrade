@@ -6,7 +6,7 @@ import {Button} from './Button';
 import type {Availability} from './catalogue-browse';
 import {CatalogueImage} from './CatalogueMedia';
 import {inr} from './india';
-import {trade, tradeType} from './trade-theme';
+import {font, cardElevation, trade, tradeType} from './trade-theme';
 
 export function CategoryTile({name, all = false, selected, onPress}: {
   name: string; all?: boolean; selected: boolean; onPress: () => void;
@@ -103,29 +103,29 @@ const styles = StyleSheet.create({
   billingIdentity: {flex: 1, minWidth: 185, flexDirection: 'row', alignItems: 'center', gap: 8},
   billingThumbnail: {width: 48, height: 48, borderRadius: 6, overflow: 'hidden', backgroundColor: trade.imageStage},
   billingDetails: {flex: 1, gap: 2},
-  billingName: {fontSize: 14, fontWeight: '700', color: trade.ink},
+  billingName: {fontFamily: font.displayBold, fontSize: 14, color: trade.ink},
   billingActions: {marginLeft: 'auto', alignItems: 'flex-end', flexDirection: 'row', flexWrap: 'wrap', gap: 8},
-  tile: {flexDirection: 'row', alignItems: 'center', minHeight: 28, gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14, borderWidth: 1, borderColor: trade.border, backgroundColor: trade.surface},
+  tile: {flexDirection: 'row', alignItems: 'center', minHeight: 28, gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: trade.pillRadius, borderWidth: 1, borderColor: trade.border, backgroundColor: trade.surface},
   tileSelected: {borderColor: trade.accent, backgroundColor: trade.accentTint}, pressed: {opacity: 0.76},
-  tileTitle: {fontWeight: '600', fontSize: 12, color: trade.heading},
+  tileTitle: {fontFamily: font.displayBold, fontSize: 12, color: trade.heading},
   denseGap: {gap: 5},
-  denseCard: {padding: 3, borderRadius: 8, shadowOpacity: 0.08, elevation: 1},
+  denseCard: {padding: 4, borderRadius: 16, shadowOpacity: 0.08, elevation: 1},
   denseDetails: {paddingTop: 4, gap: 2},
-  densePrice: {fontSize: 11, lineHeight: 15, paddingVertical: 1},
+  densePrice: {fontFamily: font.medium, fontSize: 11, lineHeight: 15, paddingVertical: 1},
   denseFooter: {alignItems: 'stretch', flexDirection: 'column', paddingTop: 3, gap: 3},
   grid: {gap: 12, width: '100%'},
   gridRow: {flexDirection: 'row', alignItems: 'stretch', gap: 12},
   cell: {flex: 1, minWidth: 0},
-  card: {flex: 1, padding: 10, backgroundColor: trade.surface, borderRadius: 16, borderWidth: 1, borderColor: trade.border,
-    elevation: 3, shadowColor: '#000', shadowOpacity: 0.22, shadowRadius: 10, shadowOffset: {width: 0, height: 4}},
-  stage: {aspectRatio: 4 / 3, overflow: 'hidden', borderRadius: 10, backgroundColor: trade.imageStage},
-  badge: {position: 'absolute', top: 6, left: 6, maxWidth: '90%', paddingHorizontal: 6, paddingVertical: 3,
-    borderRadius: 12, backgroundColor: trade.chrome, color: trade.onChrome, fontSize: 10, fontWeight: '700'},
+  card: {flex: 1, padding: 12, backgroundColor: trade.surface, borderRadius: trade.cardRadius, borderWidth: 1, borderColor: trade.border,
+    ...cardElevation},
+  stage: {aspectRatio: 4 / 3, overflow: 'hidden', borderRadius: 12, backgroundColor: trade.imageStage},
+  badge: {fontFamily: font.bold, position: 'absolute', top: 6, left: 6, maxWidth: '90%', paddingHorizontal: 6, paddingVertical: 3,
+    borderRadius: 12, backgroundColor: trade.chrome, color: trade.onChrome, fontSize: 10, },
   stockBadge: {backgroundColor: trade.successTint, color: trade.success},
   details: {flex: 1, minWidth: 0, paddingTop: 9, gap: 4},
-  brand: {color: trade.accent, textTransform: 'uppercase', letterSpacing: 1, fontSize: 10, fontWeight: '800'},
-  productName: {minHeight: 36, lineHeight: 18, fontSize: 13, fontWeight: '700', color: trade.ink},
-  code: {alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: trade.input, color: trade.secondary,
+  brand: {fontFamily: font.bold, color: trade.accent, textTransform: 'uppercase', letterSpacing: 1, fontSize: 10, },
+  productName: {fontFamily: font.displayBold, letterSpacing: -0.2, minHeight: 36, lineHeight: 18, fontSize: 13, color: trade.ink},
+  code: {fontFamily: font.medium, alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: trade.input, color: trade.secondary,
     borderRadius: 5, paddingHorizontal: 5, paddingVertical: 2, fontSize: 11, fontVariant: ['tabular-nums']},
   meta: tradeType.meta,
   price: {...tradeType.price, color: trade.accent, paddingVertical: 4},

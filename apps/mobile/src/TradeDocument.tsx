@@ -2,7 +2,7 @@ import type {ReactNode} from 'react';
 import {Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {Button} from './Button';
 import {inr} from './india';
-import {trade, tradeType} from './trade-theme';
+import {font, trade, tradeType} from './trade-theme';
 
 const small = 'Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen'.split(' ');
 const tens = 'Zero Ten Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety'.split(' ');
@@ -153,7 +153,7 @@ export function DocumentLedgerRow({party, reference, amount, status, onPress, di
 }
 
 const styles = StyleSheet.create({
-  frame: {borderWidth: 1, borderColor: "rgba(148, 163, 184, 0.20)", backgroundColor: trade.surface},
+  frame: {borderWidth: 1, borderColor: trade.border, borderRadius: trade.radius, overflow: 'hidden', backgroundColor: trade.surface},
   strip: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, padding: 10, backgroundColor: trade.input, borderBottomWidth: 1, borderColor: trade.border},
   badge: {...tradeType.meta, color: trade.accent, fontWeight: '700', letterSpacing: 0.6},
   status: {...tradeType.meta, color: trade.accent, backgroundColor: trade.accentTint, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 8},
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   horizontalDivider: {borderTopWidth: 1, borderColor: trade.border},
   identity: {flexShrink: 1, minWidth: 0, gap: 3},
   lineCards: {gap: 8},
-  lineCard: {borderRadius: 10, padding: 10, gap: 8},
+  lineCard: {borderRadius: trade.cardRadius, padding: 10, gap: 8},
   lineHeading: {flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8},
   metrics: {flexDirection: 'row', alignItems: 'flex-start', gap: 6},
   metric: {flex: 1, minWidth: 0, gap: 4},
@@ -177,8 +177,8 @@ const styles = StyleSheet.create({
   description: {gap: 3},
   center: {alignItems: 'center'},
   numericCell: {alignItems: 'flex-end'},
-  numeric: {fontSize: 11, lineHeight: 15, color: trade.ink, fontVariant: ['tabular-nums']},
-  bold: {fontWeight: '700'},
+  numeric: {fontFamily: font.medium, fontSize: 11, lineHeight: 15, color: trade.ink, fontVariant: ['tabular-nums']},
+  bold: {fontFamily: font.bold, },
   financial: {flex: 1.4, padding: 0, gap: 0},
   totalRow: {flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 3, padding: 6, borderBottomWidth: 1, borderColor: trade.border},
   grand: {backgroundColor: trade.accentTint},
