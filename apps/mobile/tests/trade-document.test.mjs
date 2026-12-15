@@ -66,7 +66,7 @@ test('estimate builder renders a tax grid and recalculates when draft quantity a
     './TradeDocument': load('TradeDocument', {...base, 'react-native': wide}),
   });
   let view = render();
-  assert.match(text(view), /# Item Description & Code Qty Rate \(₹\) Disc \(%\) Amount \(₹\) Action/);
+  assert.match(text(view), /# Item Description & Code Qty Rate \(₹\) Discount Amount \(₹\) Action/);
   assert.match(text(view), /Total Qty \/ Item Subtotal 2 ₹200\.00/);
   view.find(node => node.props.accessibilityLabel === 'GST rate percentage').props.onChangeText('18');
   view = render();
@@ -111,12 +111,12 @@ test('product grid adapts from two to five columns and preserves the product act
     apiBase: '/api/v1', image: item.id ? null : '/media/catalogue/switch',
     children: jsx('Button', {title: '+ Add', onPress: () => {added = item.id;}}),
   });
-  const grid = CatalogueGrid({items, render, productGrid: true});
-  assert.deepEqual([320, 640, 1040, 1440].map(width => catalogueColumns(width, true)), [2, 3, 4, 5]);
-  assert.deepEqual([340, 360, 390, 412, 430].map(width => catalogueColumns(width, true)), [4, 4, 4, 4, 4]);
-  assert.equal(grid.props.children.length, 3);
-  assert.deepEqual(grid.props.children.map(row => row.props.children.flat().length), [4, 4, 4]);
-  assert.equal(grid.props.children[2].props.children[0].length, 1);
+  const grid = CatalogueGrid({items, render});
+  assert.deepEqual([320, 640, 1040, 1440].map(width => catalogueColumns(width)), [2, 3, 4, 5]);
+  assert.deepEqual([340, 360, 390, 412, 430].map(width => catalogueColumns(width)), [2, 2, 2, 2, 2]);
+  assert.equal(grid.props.children.length, 5);
+  assert.deepEqual(grid.props.children.map(row => row.props.children.flat().length), [2, 2, 2, 2, 2]);
+  assert.equal(grid.props.children[4].props.children[0].length, 1);
   const nodes = flatten(grid);
   assert.match(text(nodes), /Anchor Modular switch Code SKU-22 HSN 8536 ₹50.00/);
   assert.equal(media[0].reference, '/media/catalogue/switch');
@@ -187,7 +187,7 @@ test('estimate cards have inline metrics and a separate remove action on phone w
       subtotal: '200', editDiscount: () => jsx('DiscountInput', {}), onRemove: line => {removed = line.id;}}));
     assert.ok(view.some(node => node.props.accessibilityLabel === 'Estimate line items'));
     assert.ok(!view.some(node => node.props.horizontal));
-    assert.match(text(view), /ZIVA 6A Switch.*Qty.*Rate \(₹\).*Disc \(%\).*Amount \(₹\)/);
+    assert.match(text(view), /ZIVA 6A Switch.*Qty.*Rate \(₹\).*Discount.*Amount \(₹\)/);
     assert.ok(view.some(node => node.type === 'DiscountInput'));
     view.find(node => node.props.accessibilityLabel === 'Remove ZIVA 6A Switch').props.onPress();
     assert.equal(removed, 42);

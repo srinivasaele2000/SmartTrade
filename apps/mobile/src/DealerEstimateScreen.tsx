@@ -298,7 +298,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
         };
         return layout === 'billing'
           ? <View accessibilityLabel="Catalogue billing rows">{catalogueItems.map(item => <View key={item.id}>{render(item)}</View>)}</View>
-          : <CatalogueGrid productGrid label="Catalogue products" items={catalogueItems} render={render} />;
+          : <CatalogueGrid label="Catalogue products" items={catalogueItems} render={render} />;
       }} />}
       {tab === 'Estimate' && <>
         {!estimateListOnly && <>

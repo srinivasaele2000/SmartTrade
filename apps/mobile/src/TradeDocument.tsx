@@ -90,7 +90,7 @@ export function DocumentTable({lines, subtotal, editQuantity, editRate, editDisc
       <View style={styles.metrics}>
         {metric('Qty', quantity(line))}
         {metric('Rate (₹)', rate(line))}
-        {metric('Disc (%)', discount(line))}
+        {metric('Discount', discount(line))}
         {metric('Amount (₹)', label(inr(line.amount), true), true)}
       </View>
     </View>)}
@@ -103,7 +103,7 @@ export function DocumentTable({lines, subtotal, editQuantity, editRate, editDisc
     <View style={styles.frame}>
       <View style={[styles.tableRow, styles.tableHeader]}>
         {['#', 'Item Description & Code', 'Qty', 'Rate (₹)'].map((heading, index) => cell(index, label(heading, true)))}
-        {showDiscount && cell(6, label('Disc (%)', true))}
+        {showDiscount && cell(6, label('Discount', true))}
         {!responsive && cell(4, label('GST %', true))}{cell(5, label('Amount (₹)', true))}
         {onRemove && cell(7, label('Action', true))}
       </View>
