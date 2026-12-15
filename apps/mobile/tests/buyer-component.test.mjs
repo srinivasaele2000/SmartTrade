@@ -62,6 +62,9 @@ function moduleWith(states, account = null, screen, scheme = 'light', flags = fe
     './src/CatalogueBrowseCards': cards.exports,
     './src/catalogue-browse': browseModule,
     './src/trade-theme': theme,
+    './src/catalogue-pages': {catalogueBatchSize: 50},
+    './src/CatalogueListFooter': {CatalogueListFooter: () => null},
+    './src/useCataloguePages': {useCataloguePages: () => ({state: {status: 'ready', data: page([])}, retry() {}})},
     './src/app-fonts': {useAppFonts() {}},
     './src/Onboarding': {PersonalProfile: () => null},
     react: {...React, useState: value => {

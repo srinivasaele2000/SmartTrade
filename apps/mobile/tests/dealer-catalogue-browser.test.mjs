@@ -49,11 +49,18 @@ function fixture(platform = 'android', groups = []) {
     './icons': new Proxy({}, {get: () => 'Icon'}),
     './trade-theme': theme,
     './Button': {Button: props => jsx('Button', props)},
-    './HistoryPager': {HistoryPager: () => null},
+    './HistoryPager': {HistoryPager: props => jsx('HistoryPager', props)},
     './useResource': {useResource: () => ({state: {status: 'ready', data: {count: 2, sub_categories: groups}}})},
     './useDebouncedSearch': {useDebouncedSearch: () => ({
       text, query: text.trim(), change(value) {text = value;}, submit() {}, pending: false,
     })},
+    './catalogue-pages': {catalogueBatchSize: 50},
+    './CatalogueListFooter': {CatalogueListFooter: () => null},
+    './useCataloguePages': {useCataloguePages(loader, enabled) {
+      const slot = historyIndex++;
+      loaders[slot] = enabled ? loader : async () => page([]);
+      return {state: {status: 'ready', data: pages[slot] ?? page([])}, retry() {}};
+    }},
     './useHistoryPage': {useHistoryPage(loader) {
       const slot = historyIndex++;
       loaders[slot] = loader;
@@ -96,6 +103,7 @@ function fixture(platform = 'android', groups = []) {
   }
   return {
     refresh, requests, effects,
+    productPager: () => nodes.find(node => node.type === 'HistoryPager' && node.props.state.data?.results.some(item => item.price_per_unit || item.series)),
     get: label => nodes.find(node => node.props?.title === label || node.props?.accessibilityLabel === label),
     columnCounts: label => nodes.find(node => node.props?.accessibilityLabel === label).props.children
       .map(row => row.props.children.flat().length),
@@ -216,7 +224,7 @@ test('brand search composes with the category and Browse All Items is an explici
   app.get('Search catalogue items').props.onChangeText('switch');
   await app.refresh();
   const params = new URL(app.requests.at(-1), 'http://example.test').searchParams;
-  assert.deepEqual(Object.fromEntries(params), {scope: 'dealer_priced', search: 'switch', brand: '7', category: '2'});
+  assert.deepEqual(Object.fromEntries(params), {scope: 'dealer_priced', page_size: '50', search: 'switch', brand: '7', category: '2'});
   assert.deepEqual(app.products(), ['Anchor switch']);
   app.get('Back to Brands & Categories').props.onPress();
   await app.refresh();
@@ -257,7 +265,7 @@ test('a single curated sub-category is displayed with its product count', async 
   assert.deepEqual(app.products(), ['Anchor switch']);
 });
 
-test('switching between grid and billing views keeps the scoped product results', async () => {
+test('switching between grid and billing views keeps results without a product pager', async () => {
   const app = fixture();
   await app.refresh();
   app.get('Browse All Items').props.onPress();
@@ -271,5 +279,6 @@ test('switching between grid and billing views keeps the scoped product results'
   assert.deepEqual(app.productLayouts(), products.map(() => 'billing'));
   app.get('Grid View').props.onPress();
   await app.refresh();
+  assert.equal(app.productPager(), undefined);
   assert.deepEqual(app.productLayouts(), products.map(() => 'grid'));
 });

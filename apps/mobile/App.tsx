@@ -1,3 +1,6 @@
+import {useCataloguePages} from './src/useCataloguePages';
+import {catalogueBatchSize} from './src/catalogue-pages';
+import {CatalogueListFooter} from './src/CatalogueListFooter';
 import {useAppFonts} from './src/app-fonts';
 import {ArrowRight, BrandMark, Search} from './src/icons';
 import {showAlert} from './src/platform-alert';
@@ -85,9 +88,15 @@ export function CatalogueScreen({open, active = true, nearby, openSupport}: {ope
   const availabilityFilter = quickFilter === 'all' || (checksDealerAvailability && !token) ? undefined : quickFilter;
   const dealer = account?.account_type === 'BUSINESS';
   const availabilityToken = checksDealerAvailability || dealer ? token ?? undefined : undefined;
-  const products = useResource(useCallback(signal =>
-    api.products({...filters, scope: dealer ? 'dealer' : undefined, availability: availabilityFilter}, page, signal, availabilityToken),
+  const publicProducts = useResource(useCallback(signal => dealer
+    ? Promise.resolve({count: 0, next: null, previous: null, results: [] as Product[]})
+    : api.products({...filters, availability: availabilityFilter}, page, signal, availabilityToken),
   [filters, page, availabilityFilter, availabilityToken, dealer]));
+  const loadDealerProducts = useCallback((batch: number, signal: AbortSignal) =>
+    api.products({...filters, scope: 'dealer', availability: availabilityFilter}, batch, signal, availabilityToken, catalogueBatchSize),
+  [filters, availabilityFilter, availabilityToken]);
+  const dealerProducts = useCataloguePages(loadDealerProducts, dealer && active);
+  const products = dealer ? dealerProducts : publicProducts;
   const categories = useResource(useCallback(signal => api.categories(categoryPage, signal, dealer ? 'dealer' : 'public'), [categoryPage, dealer]));
   const brands = useResource(useCallback(signal => api.brands(dealer ? {scope: 'dealer'} : {}, brandPage, signal), [brandPage, dealer]));
   const bannerFeed = useResource(useCallback(async signal => {
@@ -103,19 +112,23 @@ export function CatalogueScreen({open, active = true, nearby, openSupport}: {ope
   const productPage = products.state.status === 'ready' && (!checksDealerAvailability || token)
     ? products.state.data : null;
   const [availability, setAvailability] = useState<{
-    page: typeof productPage; token: string; items: Map<number, Availability>;
+    token: string; items: Map<number, Availability>;
   }>();
   useEffect(() => {
     if (!active || !token || !productPage?.results.length) return;
     const controller = new AbortController();
-    const ids = productPage.results.map(product => product.id);
+    const ids = productPage.results.map(product => product.id)
+      .filter(id => availability?.token !== token || !availability.items.has(id));
+    if (!ids.length) return;
     void loadBrowseAvailability(api, ids, token, controller.signal).then(items => {
-      if (!controller.signal.aborted) setAvailability({page: productPage, token, items});
+      if (!controller.signal.aborted) setAvailability(previous => ({
+        token, items: previous?.token === token ? new Map([...previous.items, ...items]) : items,
+      }));
     });
     return () => controller.abort();
   }, [active, productPage, token]);
 
-  const facts = availability && availability.page === productPage && availability.token === token ? availability.items : undefined;
+  const facts = availability && availability.token === token ? availability.items : undefined;
   const selectCategory = (category?: string) => {
     setFilters(current => ({...current, category}));
     setPage(1);
@@ -141,7 +154,7 @@ export function CatalogueScreen({open, active = true, nearby, openSupport}: {ope
       setFilters({category: String(banner.target_category_id)});
     }
   };
-  return <ScrollView stickyHeaderIndices={banners.length ? [1] : [0]} keyboardShouldPersistTaps="handled"
+  return <ScrollView onScroll={dealer ? dealerProducts.onScroll : undefined} scrollEventThrottle={32} stickyHeaderIndices={banners.length ? [1] : [0]} keyboardShouldPersistTaps="handled"
     refreshControl={dealerToken ? <RefreshControl refreshing={bannerFeed.state?.status === 'loading'}
       onRefresh={() => {refreshBanners(); products.retry();}} /> : undefined}
     contentContainerStyle={{paddingBottom: Math.max(20, bottom + 8)}}>
@@ -216,7 +229,7 @@ export function CatalogueScreen({open, active = true, nearby, openSupport}: {ope
         }</Text></View>}
         <CatalogueGrid label="Catalogue products" items={productPage.results} render={product => <ProductBrowseCard product={product} apiBase={api.base}
           availability={facts?.get(product.id)} onOpen={() => open(product.id)} />} />
-        <Pager page={page} {...productPage} onPage={setPage} />
+        {dealer ? <CatalogueListFooter list={dealerProducts} /> : <Pager page={page} {...productPage} onPage={setPage} />}
       </>}
     </View>
   </ScrollView>;

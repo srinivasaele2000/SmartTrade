@@ -73,6 +73,10 @@ compose.yaml   Local API + PostgreSQL services
 
 Use a separate terminal for each running development server. Never put real credentials in source files. Copy `.env.example` to `.env` and set a unique local-only `DJANGO_SECRET_KEY` and `POSTGRES_PASSWORD` before using Compose. Do not commit `.env`.
 
+## Mobile and web contributor rule
+
+`apps/mobile` ships both the Android app and the standalone web app at `/app/`. Every new feature must pass `npx expo export --platform web` from `apps/mobile`. Reuse the existing `platform-alert`, `pick-browser-file`, `print-document`, and `local-files` wrappers for their respective capabilities.
+
 ## Backend API
 
 ### Option A: Docker Compose with PostgreSQL

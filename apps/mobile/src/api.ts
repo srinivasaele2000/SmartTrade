@@ -214,9 +214,9 @@ export class ApiClient {
   async post(path: string, data: unknown, token?: string) {
     return this.get(path, undefined, token, { method: 'POST', body: JSON.stringify(data) });
   }
-  async products(filters: CatalogueFilters, page: number, signal?: AbortSignal, token?: string) {
+  async products(filters: CatalogueFilters, page: number, signal?: AbortSignal, token?: string, pageSize?: number) {
     if (filters.brand && !/^\d+$/.test(filters.brand.trim())) throw new ApiError('Brand ID must contain digits only.');
-    return mapPage(await this.get(`/catalogue/products?${query(filters, page)}`, signal, token), mapProduct);
+    return mapPage(await this.get(`/catalogue/products?${query({...filters, page_size: pageSize?.toString()}, page)}`, signal, token), mapProduct);
   }
   async product(id: number, signal?: AbortSignal, token?: string) { return mapProduct(await this.get(`/catalogue/products/${id}`, signal, token)); }
   async categories(page: number, signal?: AbortSignal, scope?: 'public' | 'priced' | 'dealer' | 'dealer_priced') {

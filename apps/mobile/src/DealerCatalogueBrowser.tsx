@@ -1,3 +1,6 @@
+import {useCataloguePages} from './useCataloguePages';
+import {catalogueBatchSize} from './catalogue-pages';
+import {CatalogueListFooter} from './CatalogueListFooter';
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {ArrowRight, Search, Boxes, Cable, Lightbulb, Plug, Store, Wrench} from './icons';
@@ -14,7 +17,6 @@ import {font, cardElevation, trade, tradeType} from './trade-theme';
 type Choice = {id: string; name: string; categories?: Brand['categories']};
 type Facets = {count: number; sub_categories: {id: string; name: string; count: number}[]};
 const emptyFacets: Facets = {count: 0, sub_categories: []};
-const emptyPage = {count: 0, results: [], next: null, previous: null};
 
 function categoryIcon(name: string) {
   if (/light/i.test(name)) return Lightbulb;
@@ -46,8 +48,9 @@ function ChoiceCard({api, token, kind, choice, onPress}: {
   </Pressable>;
 }
 
-export default function DealerCatalogueBrowser({api, token, renderItems, active = true, searchRequest, onSearchHandled}: {
+export default function DealerCatalogueBrowser({api, token, renderItems, scrollHandler, active = true, searchRequest, onSearchHandled}: {
   api: ApiClient; token: string; renderItems: (items: CatalogueItem[], layout: 'billing' | 'grid') => ReactNode;
+  scrollHandler?: {current: ReturnType<typeof useCataloguePages>['onScroll'] | null};
   active?: boolean; searchRequest?: {text: string}; onSearchHandled?: () => void;
 }) {
   const search = useDebouncedSearch();
@@ -121,15 +124,20 @@ export default function DealerCatalogueBrowser({api, token, renderItems, active 
     else stepBack();
   };
   const params = new URLSearchParams({
-    scope: 'dealer_priced', search: search.query, brand: brand?.id ?? '', category: category?.id ?? '',
+    scope: 'dealer_priced', page_size: String(catalogueBatchSize), search: search.query, brand: brand?.id ?? '', category: category?.id ?? '',
   });
   if (series) params.set('sub_category', series);
   const itemQuery = params.toString();
   const showGrid = inResults && !waitingForFacets && !showSubCategories;
-  const loadItems = useCallback((page: number, signal: AbortSignal) => showGrid && !search.pending
-    ? estimatePage<CatalogueItem>(api, '/catalogue/items/?' + itemQuery, page, token, signal)
-    : Promise.resolve(emptyPage), [api, token, itemQuery, showGrid, search.pending]);
-  const products = useHistoryPage(loadItems, itemQuery);
+  const loadItems = useCallback((page: number, signal: AbortSignal) =>
+    estimatePage<CatalogueItem>(api, '/catalogue/items/?' + itemQuery, page, token, signal),
+  [api, token, itemQuery]);
+  const products = useCataloguePages(loadItems, active && showGrid && !search.pending);
+  useEffect(() => {
+    if (!scrollHandler || !active || !showGrid || search.pending) return;
+    scrollHandler.current = products.onScroll;
+    return () => {scrollHandler.current = null;};
+  }, [scrollHandler, active, showGrid, search.pending, products.onScroll]);
   const loadBrands = useCallback((page: number, signal: AbortSignal) =>
     api.brands({scope: 'dealer_priced', category: category?.id}, page, signal), [api, category?.id]);
   const loadCategories = useCallback((page: number, signal: AbortSignal) =>
@@ -225,7 +233,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems, active 
           <Button variant="secondary" title="Retry items" onPress={products.retry} /></>
         : products.state.data.results.length ? renderItems(products.state.data.results, layout)
         : <Text style={{color: trade.ink}}>No catalogue items match these filters. Try another search or clear the category.</Text>}
-      <HistoryPager {...products} disabled={search.pending} />
+      {!search.pending && <CatalogueListFooter list={products} />}
     </>}
   </View>;
 }
