@@ -1,6 +1,6 @@
 import {showAlert} from './platform-alert';
 import {useCallback, useEffect, useRef, useState, type ComponentRef} from 'react';
-import {ActivityIndicator, KeyboardAvoidingView, Platform, Share, Modal, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputFocusEvent} from 'react-native';
+import {ActivityIndicator, KeyboardAvoidingView, Platform, Share, Modal, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputFocusEvent, type NativeScrollEvent, type NativeSyntheticEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
@@ -72,6 +72,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState<CatalogueItem>();
   const [quantity, setQuantity] = useState('');
+  const catalogueScrollHandler = useRef<((event: NativeSyntheticEvent<NativeScrollEvent>) => void) | null>(null);
   const estimateScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const quantityInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
@@ -254,7 +255,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   }
 
   return <View style={s.screen}>
-    <ScrollView ref={estimateScroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[s.content, tab === 'Estimate' && itemStyles.estimateContent]}>
+    <ScrollView ref={estimateScroll} onScroll={tab === 'Items' && active ? event => catalogueScrollHandler.current?.(event) : undefined} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[s.content, tab === 'Estimate' && itemStyles.estimateContent]}>
       {!desktop && tab === 'Items' && <View style={itemStyles.shortcut}>
         <Button variant="secondary" compact icon="plus" title="General Item" disabled={busy}
           onPress={() => {changeTab('General Items'); setAddingGeneral(true);}} />
@@ -269,7 +270,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
             setItems(current => current.filter(row => row.dealer_custom_item !== id)); setDirty(true);
           }
         }} />}
-      {tab === 'Items' && <DealerCatalogueBrowser api={api} token={token} searchRequest={searchRequest} onSearchHandled={onSearchHandled} active={active} renderItems={(catalogueItems, layout) => {
+      {tab === 'Items' && <DealerCatalogueBrowser scrollHandler={catalogueScrollHandler} api={api} token={token} searchRequest={searchRequest} onSearchHandled={onSearchHandled} active={active} renderItems={(catalogueItems, layout) => {
         const render = (item: CatalogueItem) => {
           const line = items.find(row => row.product === item.id);
           const step = (delta: number) => {
@@ -285,7 +286,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
           };
           const Card = layout === 'billing' ? ProductBillingRow : ProductGridCard;
           return <Card name={item.name} brand={item.brand_name} code={item.product_code} hsn={item.hsn_sac_code}
-            badge={item.category_name} price={inr(item.price_per_unit)} apiBase={api.base} image={item.image_url}>
+            price={inr(item.price_per_unit)} apiBase={api.base} image={item.image_url}>
             {line ? <View style={itemStyles.cardStepper}>
               <Button variant="tertiary" gridIconOnly icon="minus" title="Decrease quantity" disabled={busy || finalized}
                 accessibilityLabel={`Decrease quantity of ${item.name}`} onPress={() => step(-1)} />

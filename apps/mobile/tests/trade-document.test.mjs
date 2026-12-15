@@ -100,7 +100,7 @@ test('issued tax invoice renders the saved invoice metadata, HSN and tax amounts
 
 test('product grid adapts from two to five columns and preserves the product action', () => {
   const media = [];
-  const {catalogueColumns, CatalogueGrid, ProductGridCard} = load('CatalogueBrowseCards', {
+  const {catalogueColumns, CatalogueGrid, ProductGridCard, ProductBrowseCard, ProductBillingRow} = load('CatalogueBrowseCards', {
     ...base,
     './CatalogueMedia': {CatalogueImage: props => {media.push(props); return null;}},
   });
@@ -124,6 +124,17 @@ test('product grid adapts from two to five columns and preserves the product act
   assert.equal(media[1].gridBrand, 'Anchor');
   nodes.find(node => node.props.title === '+ Add').props.onPress();
   assert.equal(added, 0);
+
+  const card = {name: 'Modular switch', brand: 'Anchor', code: 'SKU-22', hsn: '8536', price: '₹50.00',
+    apiBase: '/api/v1', children: jsx('Button', {title: '+ Add'})};
+  assert.match(text(flatten(ProductBillingRow(card))), /Modular switch Code SKU-22 · HSN 8536 Anchor ₹50.00/);
+  const browse = availability => text(flatten(ProductBrowseCard({
+    apiBase: '/api/v1', onOpen() {}, availability,
+    product: {name: card.name, brand_name: card.brand, code: card.code,
+      specifications: {}, catalogue_price: '50', category_name: 'Modular Switchgear & Distribution'},
+  })));
+  assert.doesNotMatch(browse(undefined), /Modular Switchgear & Distribution/);
+  assert.match(browse({inStock: true}), /In stock at a dealer/);
 });
 
 

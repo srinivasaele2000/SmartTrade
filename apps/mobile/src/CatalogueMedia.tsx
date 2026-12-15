@@ -68,7 +68,7 @@ export function CataloguePdf({apiBase, reference, productId, productName}: {
 const styles = StyleSheet.create({
   frame: {height: 132, borderRadius: 10, overflow: 'hidden', backgroundColor: '#F1F5F9'},
   detail: {height: 220},
-  grid: {height: '100%', borderRadius: 0, backgroundColor: '#f8fafc', padding: 2},
+  grid: {height: '100%', borderRadius: 0, backgroundColor: 'transparent'},
   initials: {fontSize: 11, fontWeight: '700', color: '#475569', backgroundColor: '#e2e8f0', borderRadius: 4, padding: 2},
   compact: {width: 48, height: 48, borderRadius: 6, borderWidth: 1, borderColor: '#E2E8F0', backgroundColor: '#F8FAFC', flexShrink: 0},
   image: {width: '100%', height: '100%'},

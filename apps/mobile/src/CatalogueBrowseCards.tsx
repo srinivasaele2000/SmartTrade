@@ -41,14 +41,14 @@ export function CatalogueGrid<T extends {id: number | string}>({items, render, l
   </View>;
 }
 
-export function ProductGridCard({name, brand, code, hsn, pack, price, apiBase, image, badge, children}: {
+export function ProductGridCard({name, brand, code, hsn, pack, price, apiBase, image, inStock, children}: {
   name: string; brand: string; code: string; hsn?: string; pack?: string; price: string;
-  apiBase: string; image?: string | null; badge?: string; children: ReactNode;
+  apiBase: string; image?: string | null; inStock?: boolean; children: ReactNode;
 }) {
   return <View style={styles.card}>
     <View style={styles.stage}>
       <CatalogueImage apiBase={apiBase} reference={image} name={name} gridBrand={brand} />
-      {!!badge && <Text accessibilityLabel={badge} numberOfLines={1} style={[styles.badge, /^In stock\b/i.test(badge) && styles.stockBadge]}>{badge}</Text>}
+      {inStock && <Text numberOfLines={1} style={styles.stockBadge}>In stock at a dealer</Text>}
     </View>
     <View style={styles.details}>
       <Text numberOfLines={1} style={styles.brand}>{brand}</Text>
@@ -61,14 +61,14 @@ export function ProductGridCard({name, brand, code, hsn, pack, price, apiBase, i
   </View>;
 }
 
-export function ProductBillingRow({name, brand, code, hsn, badge, price, apiBase, image, children}: Parameters<typeof ProductGridCard>[0]) {
+export function ProductBillingRow({name, brand, code, hsn, price, apiBase, image, children}: Omit<Parameters<typeof ProductGridCard>[0], 'inStock'>) {
   return <View style={styles.billingRow}>
     <View style={styles.billingIdentity}>
       <View style={styles.billingThumbnail}><CatalogueImage apiBase={apiBase} reference={image} name={name} gridBrand={brand} /></View>
       <View style={styles.billingDetails}>
         <Text accessibilityRole="header" numberOfLines={2} style={styles.billingName}>{name}</Text>
         <Text style={styles.meta}>{['Code ' + code, hsn && 'HSN ' + hsn].filter(Boolean).join(' · ')}</Text>
-        <Text numberOfLines={1} style={styles.meta}>{[brand, badge].filter(Boolean).join(' · ')}</Text>
+        <Text numberOfLines={1} style={styles.brand}>{brand}</Text>
       </View>
     </View>
     <View style={styles.billingActions}><Text style={styles.price}>{price}</Text>{children}</View>
@@ -83,7 +83,7 @@ export function ProductBrowseCard({product, apiBase, availability, onOpen}: {
     hsn={String(product.specifications.HSN ?? '')}
     pack={pack && typeof pack === 'object' ? Object.values(pack).join(' / ') : String(pack ?? '')}
     apiBase={apiBase} image={product.primary_image_url}
-    badge={availability?.inStock ? 'In stock at a dealer' : product.category_name}
+    inStock={availability?.inStock === true}
     price={product.catalogue_price === null ? 'Price not listed' : inr(product.catalogue_price)}>
     <Text style={styles.meta} numberOfLines={2}>{[
       availability?.authorized && 'Authorized dealer',
@@ -110,9 +110,8 @@ const styles = StyleSheet.create({
   card: {flex: 1, padding: 12, backgroundColor: trade.surface, borderRadius: trade.cardRadius, borderWidth: 1, borderColor: trade.border,
     ...cardElevation},
   stage: {aspectRatio: 4 / 3, overflow: 'hidden', borderRadius: 12, backgroundColor: trade.imageStage},
-  badge: {fontFamily: font.bold, position: 'absolute', top: 6, left: 6, maxWidth: '90%', paddingHorizontal: 6, paddingVertical: 3,
-    borderRadius: 12, backgroundColor: trade.chrome, color: trade.onChrome, fontSize: 10, },
-  stockBadge: {backgroundColor: trade.successTint, color: trade.success},
+  stockBadge: {fontFamily: font.bold, position: 'absolute', top: 6, left: 6, maxWidth: '90%', paddingHorizontal: 6, paddingVertical: 3,
+    borderRadius: 12, backgroundColor: trade.successTint, color: trade.success, fontSize: 10},
   details: {flex: 1, minWidth: 0, paddingTop: 9, gap: 4},
   brand: {fontFamily: font.bold, color: trade.accent, textTransform: 'uppercase', letterSpacing: 1, fontSize: 10, },
   productName: {fontFamily: font.displayBold, letterSpacing: -0.2, minHeight: 36, lineHeight: 18, fontSize: 13, color: trade.ink},
