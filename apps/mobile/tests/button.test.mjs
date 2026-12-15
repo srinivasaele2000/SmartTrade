@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {buttonModule} from './button-adapter.mjs';
 import {readFileSync,readdirSync} from 'node:fs';
 import ts from 'typescript';
-const require=createRequire(new URL('../../admin/package.json',import.meta.url));
+const require=createRequire(import.meta.url);
 const jsx=require('react/jsx-runtime');
 function harness(props){
  const state=[];

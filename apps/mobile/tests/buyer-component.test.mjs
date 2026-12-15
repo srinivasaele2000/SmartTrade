@@ -13,10 +13,10 @@ import * as demoRoles from '../src/demo-roles.ts';
 import * as workforce from '../src/workforce-profile.ts';
 import * as featureFlags from '../src/featureFlags.ts';
 
-const requireAdmin = createRequire(new URL('../../admin/package.json', import.meta.url));
-const React = requireAdmin('react');
-const { renderToStaticMarkup } = requireAdmin('react-dom/server');
-const jsx = requireAdmin('react/jsx-runtime');
+const require = createRequire(import.meta.url);
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const jsx = require('react/jsx-runtime');
 const source = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
 const identitySource = readFileSync(new URL('../src/RoleIdentity.tsx', import.meta.url), 'utf8');

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import ts from '../../mobile/node_modules/typescript/lib/typescript.js';
+import ts from 'typescript';
 import * as api from '../src/api.ts';
 import * as india from '../src/india.ts';
 

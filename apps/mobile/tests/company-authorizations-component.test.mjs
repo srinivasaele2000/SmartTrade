@@ -13,10 +13,10 @@ import * as india from '../src/india.ts';
 // Reuse the monorepo's existing matching React/ReactDOM installations. Render
 // the actual TSX component with native host adapters and isolated API fixtures;
 // this is a headless render test, not an Android interaction test.
-const requireAdmin = createRequire(new URL('../../admin/package.json', import.meta.url));
-const React = requireAdmin('react');
-const { renderToStaticMarkup } = requireAdmin('react-dom/server');
-const jsx = requireAdmin('react/jsx-runtime');
+const require = createRequire(import.meta.url);
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const jsx = require('react/jsx-runtime');
 const source = readFileSync(new URL('../src/CompanyAuthorizations.tsx', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
 function render({tab='Dealers',writable=true,state={status:'ready',data:{count:0,results:[],next:null,previous:null}},brands={status:'ready',data:{brands:[]}}}={}){let call=0;const native={};for(const name of ['Text','View','ScrollView','Pressable','TextInput','ActivityIndicator'])native[name]=props=>React.createElement(name==='Pressable'?'button':name==='TextInput'?'input':'div',{disabled:props.disabled,'aria-label':props.accessibilityLabel,...(name==='TextInput'?{value:props.value,readOnly:true}:{})},props.children);native.StyleSheet={create:value=>value};const imports = { './trade-theme': theme, './Button':buttonModule(React,native,jsx),react:{...React,useState:value=>React.useState(value==='Dealers'?tab:value)},'react/jsx-runtime':jsx,'react-native':native,'./api':api,'./india':india,'./company-catalogue':catalogue,'./company-authorizations':authorizations,'./useResource':{useResource:()=>({state:call++===0?brands:state,retry(){}})}};const module={exports:{}};new Function('require','module','exports',compiled)(name=>{if(!(name in imports))throw new Error(name);return imports[name];},module,module.exports);return renderToStaticMarkup(React.createElement(module.exports.default,{api:new api.ApiClient('http://example.test/api/v1'),token:'isolated-token',writable,expired(){},refreshCompany(){}}));}

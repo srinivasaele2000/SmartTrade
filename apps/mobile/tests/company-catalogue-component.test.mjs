@@ -12,10 +12,10 @@ import * as india from '../src/india.ts';
 // Reuse the monorepo's existing matching React/ReactDOM installations. Render
 // the actual TSX component with native host adapters and isolated API fixtures;
 // this is a headless render test, not an Android interaction test.
-const requireAdmin = createRequire(new URL('../../admin/package.json', import.meta.url));
-const React = requireAdmin('react');
-const { renderToStaticMarkup } = requireAdmin('react-dom/server');
-const jsx = requireAdmin('react/jsx-runtime');
+const require = createRequire(import.meta.url);
+const React = require('react');
+const { renderToStaticMarkup } = require('react-dom/server');
+const jsx = require('react/jsx-runtime');
 const source = readFileSync(new URL('../src/CompanyCatalogue.tsx', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
 let handlers={};let companyRefreshCount=0;

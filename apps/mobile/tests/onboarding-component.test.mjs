@@ -8,10 +8,10 @@ import {buttonModule} from './button-adapter.mjs';
 import * as india from '../src/india.ts';
 import * as api from '../src/api.ts';
 
-const requireAdmin = createRequire(new URL('../../admin/package.json', import.meta.url));
-const React = requireAdmin('react');
-const {renderToStaticMarkup} = requireAdmin('react-dom/server');
-const jsx = requireAdmin('react/jsx-runtime');
+const require = createRequire(import.meta.url);
+const React = require('react');
+const {renderToStaticMarkup} = require('react-dom/server');
+const jsx = require('react/jsx-runtime');
 const compiled = ts.transpileModule(readFileSync(new URL('../src/Onboarding.tsx', import.meta.url), 'utf8'), {
   compilerOptions: {module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX},
 }).outputText;
