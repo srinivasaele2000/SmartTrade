@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 from accounts.models import AccountType
 from companies.models import CompanyProfile
 from companies.permissions import HasStaffPermission, IsCompanyAccount
+from .business_types import filter_business_type
 from .identity import lock_catalogue_brands, require_available_code
 from .models import Brand, BrandCategory, CatalogueAudit, Category, Product, ProductVariant
 from .search import search_products
@@ -77,7 +78,7 @@ class PublicProducts(generics.ListAPIView):
         return super().get_serializer_context() | {'public': True}
 
     def get_queryset(self):
-        qs = products().filter(pk__in=visible_catalogue(self.request).values('pk'))
+        qs = products().filter(pk__in=filter_business_type(visible_catalogue(self.request), self.request).values('pk'))
         for param, field in [('brand', 'brand_category__brand_id'), ('category', 'brand_category__category_id'), ('company', 'brand_category__brand__company_id')]:
             value = self.request.query_params.get(param, '').strip()
             if param == 'category' and value.lower() == 'uncategorized':
@@ -122,7 +123,7 @@ class PublicBrands(generics.ListAPIView):
     pagination_class = Pages
 
     def get_queryset(self):
-        eligible = visible_catalogue(self.request)
+        eligible = filter_business_type(visible_catalogue(self.request), self.request)
         if self.request.query_params.get('scope') in ('priced', 'dealer_priced'):
             eligible = eligible.filter(catalogue_price__isnull=False)
         public_links = BrandCategory.objects.filter(
@@ -169,9 +170,9 @@ class Categories(generics.ListAPIView):
         scope = self.request.query_params.get('scope')
         if scope == 'canonical':
             return super().get_queryset().exclude(name__iregex=LEGACY_CATEGORY_PATTERN)
-        if not dealer_catalogue(self.request) and scope not in ('public', 'priced'):
+        if not dealer_catalogue(self.request) and scope not in ('public', 'priced') and not self.request.query_params.get('business_type'):
             return super().get_queryset()
-        eligible = visible_catalogue(self.request)
+        eligible = filter_business_type(visible_catalogue(self.request), self.request)
         if scope in ('priced', 'dealer_priced'):
             eligible = eligible.filter(catalogue_price__isnull=False)
         self.has_uncategorized = eligible.filter(untagged_products()).exists()

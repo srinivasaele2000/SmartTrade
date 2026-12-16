@@ -59,6 +59,54 @@ class ProductMediaTests(TestCase):
         self.public = APIClient()
         self.route = f'/api/v1/staff/catalogue/products/{self.product.pk}'
 
+    def test_business_types_scope_brands_categories_counts_and_items(self):
+        from .models import CatalogueDocument, DraftCatalogueItem, SubCategory
+
+        shared = Category.objects.create(name='Conduits, Piping & Installation Accessories')
+        plumbing_brand = Brand.objects.create(company=self.company, name='Skipper')
+        mixed_brand = self.brand
+
+        def item(brand, category, code, name, **fields):
+            link, _ = BrandCategory.objects.get_or_create(brand=brand, category=category)
+            group, _ = SubCategory.objects.get_or_create(brand=brand, name='Fittings',
+                                                         defaults={'normalized_name': 'fittings'})
+            return Product.objects.create(brand_category=link, curated_sub_category=group,
+                                          code=code, name=name, state='PUBLISHED', currency='INR',
+                                          unit='each', catalogue_price='25', **fields)
+
+        conduit = item(mixed_brand, shared, 'E-1', 'Electrical conduit', specifications={'HSN': '3917'})
+        pipe = item(plumbing_brand, shared, 'P-1', 'CPVC pipe')
+        document_item = item(mixed_brand, self.category, 'P-2', 'Generic fitting', is_starred=True)
+        document = CatalogueDocument.objects.create(
+            business_type='PLUMBING', brand_name=mixed_brand.name, title='Plumbing list',
+            file='folder/test.pdf', filename='test.pdf', content_type='application/pdf', file_size_bytes=100,
+        )
+        DraftCatalogueItem.objects.create(source_document=document, page=1, name=document_item.name,
+                                           product_code=document_item.code, price_per_unit='25',
+                                           product=document_item, status='APPROVED')
+
+        route = '/api/v1/catalogue/items/'
+        scope = {'scope': 'dealer_priced'}
+        summary = self.public.get(route, scope | {'facets': 'business_types'}).data['business_types']
+        self.assertCountEqual(summary, [
+            {'id': 'ELECTRICAL', 'brand_count': 1, 'item_count': 1},
+            {'id': 'PLUMBING', 'brand_count': 2, 'item_count': 2},
+        ])
+        for business_type, expected, brands, categories in (
+            (' electrical ', [conduit], [mixed_brand], [shared]),
+            ('PLUMBING', [document_item, pipe], [mixed_brand, plumbing_brand], [self.category, shared]),
+        ):
+            filters = scope | {'business_type': business_type}
+            self.assertEqual([row['id'] for row in self.public.get(route, filters).data['results']],
+                             [product.pk for product in expected])
+            self.assertCountEqual([row['id'] for row in self.public.get('/api/v1/catalogue/brands', filters).data['results']],
+                                  [brand.pk for brand in brands])
+            self.assertCountEqual([row['id'] for row in self.public.get('/api/v1/catalogue/categories', filters).data['results']],
+                                  [category.pk for category in categories])
+        filters = scope | {'business_type': 'PLUMBING', 'brand': mixed_brand.pk, 'facets': 'sub_categories'}
+        self.assertEqual(self.public.get(route, filters).data['count'], 1)
+        self.assertEqual(self.public.get(route, scope | {'search': 'pipe'}).data['count'], 1)
+
     def test_star_priority_is_staff_managed_and_dealer_only(self):
         from .models import SubCategory
 

@@ -4,7 +4,7 @@ import {CatalogueListFooter} from './CatalogueListFooter';
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {ArrowRight, Search, Boxes, Cable, Lightbulb, Plug, Store, Wrench} from './icons';
-import type {ApiClient, Brand} from './api';
+import type {ApiClient, Brand, CatalogueBusinessType, Page} from './api';
 import {Button} from './Button';
 import {CatalogueGrid} from './CatalogueBrowseCards';
 import {type CatalogueItem, estimatePage} from './dealer-estimates';
@@ -17,6 +17,12 @@ import {font, cardElevation, trade, tradeType} from './trade-theme';
 type Choice = {id: string; name: string; categories?: Brand['categories']};
 type Facets = {count: number; sub_categories: {id: string; name: string; count: number}[]};
 const emptyFacets: Facets = {count: 0, sub_categories: []};
+const businessTypes = [
+  {id: 'ELECTRICAL', name: 'Electrical', icon: Plug},
+  {id: 'PLUMBING', name: 'Plumbing', icon: Wrench},
+] as const;
+type BusinessCounts = {id: CatalogueBusinessType; item_count: number; brand_count: number};
+const emptyPage: Page<never> = {count: 0, results: [], next: null, previous: null};
 
 function categoryIcon(name: string) {
   if (/light/i.test(name)) return Lightbulb;
@@ -26,15 +32,16 @@ function categoryIcon(name: string) {
   return Boxes;
 }
 
-function ChoiceCard({api, token, kind, choice, onPress}: {
+function ChoiceCard({api, token, kind, choice, businessType, onPress}: {
   api: ApiClient; token: string; kind: 'brand' | 'category'; choice: Choice;
+  businessType: CatalogueBusinessType;
   onPress: () => void;
 }) {
   const count = useResource(useCallback(async signal => {
-    const params = new URLSearchParams({[kind]: choice.id, page_size: '1', scope: 'dealer_priced'});
+    const params = new URLSearchParams({[kind]: choice.id, page_size: '1', scope: 'dealer_priced', business_type: businessType});
     const page = await api.get('/catalogue/items/?' + params, signal, token) as {count: number};
     return page.count;
-  }, [api, token, kind, choice.id]));
+  }, [api, token, kind, choice.id, businessType]));
   const Icon = kind === 'brand' ? Store : categoryIcon(choice.name);
   return <Pressable accessibilityRole="button" accessibilityLabel={`Browse ${choice.name}`}
     onPress={onPress} style={({pressed}) => [styles.card, pressed && styles.pressed]}>
@@ -54,6 +61,12 @@ export default function DealerCatalogueBrowser({api, token, renderItems, scrollH
   active?: boolean; searchRequest?: {text: string}; onSearchHandled?: () => void;
 }) {
   const search = useDebouncedSearch();
+  const [businessType, setBusinessType] = useState<CatalogueBusinessType>();
+  const business = businessTypes.find(type => type.id === businessType);
+  const businessCounts = useResource(useCallback(async signal => {
+    const result = await api.get('/catalogue/items/?scope=dealer_priced&facets=business_types', signal, token) as {business_types: BusinessCounts[]};
+    return result.business_types;
+  }, [api, token]));
   const [layout, setLayout] = useState<'grid' | 'billing'>('grid');
   const [brand, setBrand] = useState<Choice>();
   const [category, setCategory] = useState<Choice>();
@@ -64,14 +77,16 @@ export default function DealerCatalogueBrowser({api, token, renderItems, scrollH
   const facets = useResource(useCallback(async signal => {
     if (!root) return emptyFacets;
     const params = new URLSearchParams({[root.kind]: root.choice.id, facets: 'sub_categories', scope: 'dealer_priced'});
+    if (businessType) params.set('business_type', businessType);
     return await api.get('/catalogue/items/?' + params, signal, token) as Facets;
-  }, [api, token, root]));
+  }, [api, token, root, businessType]));
   const groups = facets.state.status === 'ready' ? facets.state.data.sub_categories ?? [] : [];
   const hasHierarchy = groups.length > 0;
   const showSubCategories = Boolean(root && hasHierarchy && !showProducts);
   const waitingForFacets = Boolean(root && facets.state.status !== 'ready');
   const inResults = Boolean(browseAll || brand || category || search.text.trim());
   const marker = useRef('smarttrade-catalogue-' + Math.random().toString(36).slice(2));
+  const historyTarget = useRef<number | null>(null);
   const reset = useCallback(() => {
     setBrand(undefined); setCategory(undefined); setBrowseAll(false); setRoot(undefined);
     setSeries(undefined); setShowProducts(false); search.change('');
@@ -86,35 +101,50 @@ export default function DealerCatalogueBrowser({api, token, renderItems, scrollH
       setBrand(root.kind === 'brand' ? root.choice : undefined);
       setCategory(root.kind === 'category' ? root.choice : undefined);
       setSeries(undefined); setShowProducts(false); search.change('');
-    } else reset();
+    } else if (inResults) reset();
+    else setBusinessType(undefined);
   }
   const backRef = useRef(stepBack);
   backRef.current = stepBack;
-  const depth = inResults ? (hasHierarchy && showProducts ? 2 : 1) : 0;
+  const resultDepth = inResults ? (hasHierarchy && showProducts ? 2 : 1) : 0;
+  const depth = Number(Boolean(businessType)) + resultDepth;
+  const canGoBack = depth > 0;
   useEffect(() => {
-    if (!active || !inResults) return;
+    if (!active || !canGoBack) return;
     if (Platform.OS !== 'web') {
       const subscription = BackHandler.addEventListener('hardwareBackPress', () => {backRef.current(); return true;});
       return () => subscription.remove();
     }
     const previous = window.history.state;
     window.history.pushState({...previous, dealerCatalogue: marker.current, catalogueDepth: 1}, '');
-    const back = () => backRef.current();
+    const back = () => {
+      const target = historyTarget.current;
+      historyTarget.current = null;
+      if (target !== window.history.state?.catalogueDepth) backRef.current();
+    };
     window.addEventListener('popstate', back);
     return () => {
       window.removeEventListener('popstate', back);
+      historyTarget.current = null;
       const state = window.history.state;
       if (state?.dealerCatalogue === marker.current) window.history.go(-state.catalogueDepth);
     };
-  }, [active, inResults, marker]);
+  }, [active, canGoBack, marker]);
   useEffect(() => {
-    if (active && Platform.OS === 'web' && depth === 2 && window.history.state?.catalogueDepth !== 2) {
-      window.history.pushState({...window.history.state, dealerCatalogue: marker.current, catalogueDepth: 2}, '');
+    if (active && Platform.OS === 'web' && depth > 0 && window.history.state?.dealerCatalogue === marker.current) {
+      const current = window.history.state.catalogueDepth;
+      if (current > depth) {
+        historyTarget.current = depth;
+        window.history.go(depth - current);
+      }
+      for (let next = current + 1; next <= depth; next++) {
+        window.history.pushState({...window.history.state, catalogueDepth: next}, '');
+      }
     }
   }, [active, depth, marker]);
   useEffect(() => {
     if (!active || !searchRequest) return;
-    reset();
+    reset(); setBusinessType(undefined);
     search.commit(searchRequest.text);
     onSearchHandled?.();
   }, [active, searchRequest, onSearchHandled]);
@@ -127,6 +157,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems, scrollH
     scope: 'dealer_priced', page_size: String(catalogueBatchSize), search: search.query, brand: brand?.id ?? '', category: category?.id ?? '',
   });
   if (series) params.set('sub_category', series);
+  if (businessType) params.set('business_type', businessType);
   const itemQuery = params.toString();
   const showGrid = inResults && !waitingForFacets && !showSubCategories;
   const loadItems = useCallback((page: number, signal: AbortSignal) =>
@@ -138,21 +169,28 @@ export default function DealerCatalogueBrowser({api, token, renderItems, scrollH
     scrollHandler.current = products.onScroll;
     return () => {scrollHandler.current = null;};
   }, [scrollHandler, active, showGrid, search.pending, products.onScroll]);
-  const loadBrands = useCallback((page: number, signal: AbortSignal) =>
-    api.brands({scope: 'dealer_priced', category: category?.id}, page, signal), [api, category?.id]);
-  const loadCategories = useCallback((page: number, signal: AbortSignal) =>
-    api.categories(page, signal, 'dealer_priced'), [api]);
-  const brands = useHistoryPage(loadBrands, category?.id);
-  const categories = useHistoryPage(loadCategories);
-  const brandChoices = brands.state.status === 'ready' ? brands.state.data.results : [];
-  const categoryChoices = brand?.categories ?? (categories.state.status === 'ready'
-    ? categories.state.data.results.filter(value => value.active) : []);
+  const loadBrands = useCallback(async (page: number, signal: AbortSignal) => ({
+    ...(businessType ? await api.brands({scope: 'dealer_priced', category: category?.id, business_type: businessType}, page, signal) : emptyPage),
+    businessType,
+  }), [api, category?.id, businessType]);
+  const loadCategories = useCallback(async (page: number, signal: AbortSignal) => ({
+    ...(businessType ? await api.categories(page, signal, 'dealer_priced', businessType) : emptyPage),
+    businessType,
+  }), [api, businessType]);
+  const brands = useHistoryPage(loadBrands, `${businessType}:${category?.id}`);
+  const categories = useHistoryPage(loadCategories, businessType);
+  const brandPage = brands.state.status === 'ready' ? brands.state.data : undefined;
+  const categoryPage = categories.state.status === 'ready' ? categories.state.data : undefined;
+  const scopedBrands = brandPage && 'businessType' in brandPage && brandPage.businessType === businessType ? brandPage : undefined;
+  const scopedCategories = categoryPage && 'businessType' in categoryPage && categoryPage.businessType === businessType ? categoryPage : undefined;
+  const brandChoices = scopedBrands?.results ?? [];
+  const categoryChoices = brand?.categories ?? scopedCategories?.results.filter(value => value.active) ?? [];
   const heading = [brand?.name, category?.name, groups.find(group => group.id === series)?.name].filter(Boolean).join(' · ') || (search.text.trim() ? 'Search results' : 'All catalog items');
 
   return <View style={styles.container}>
     {inResults && <View style={[styles.heading, styles.resultHeading]}>
-      <Button variant="tertiary" icon="back" title={depth === 2 ? `Back to ${root?.choice.name} Sub-Categories` : 'Back to Brands & Categories'} onPress={back} />
-      <Text style={tradeType.meta}>{['Catalog', root?.choice.name, series && groups.find(group => group.id === series)?.name].filter(Boolean).join(' › ')}</Text>
+      <Button variant="tertiary" icon="back" title={resultDepth === 2 ? `Back to ${root?.choice.name} Sub-Categories` : business ? 'Back to Brands & Categories' : 'All Business Types'} onPress={back} />
+      <Text style={tradeType.meta}>{['Catalog', business?.name, root?.choice.name, series && groups.find(group => group.id === series)?.name].filter(Boolean).join(' › ')}</Text>
       <Text accessibilityRole="header" style={tradeType.title}>{heading}</Text>
       {showGrid && !search.pending && products.state.status === 'ready' && <Text style={tradeType.meta} accessibilityLiveRegion="polite">
         {products.state.data.count} matching items
@@ -165,15 +203,32 @@ export default function DealerCatalogueBrowser({api, token, renderItems, scrollH
       {!!search.text && <Button variant="tertiary" compact icon="close" gridIconOnly title="×" accessibilityLabel="Clear item search" onPress={() => search.change('')} />}
       <Button variant="primary" compact title="Search" onPress={search.submit} />
     </View>}
-    {!inResults ? <>
+    {!inResults && !business ? <>
+      <Text accessibilityRole="header" style={tradeType.section}>Business Types</Text>
+      <View style={styles.businessCards}>{businessTypes.map(({id, name, icon: Icon}) => {
+        const count = businessCounts.state.status === 'ready' ? businessCounts.state.data?.find(type => type.id === id) : undefined;
+        return <Pressable key={id} accessibilityRole="button" accessibilityLabel={`Browse ${name}`}
+          onPress={() => setBusinessType(id)} style={({pressed}) => [styles.card, styles.businessCard, pressed && styles.pressed]}>
+          <View style={styles.cardTop}><View style={styles.badge}><Icon size={20} color={trade.accent} /></View><ArrowRight size={18} color={trade.secondary} /></View>
+          <Text style={tradeType.section}>{name}</Text>
+          {businessCounts.state.status === 'ready' && <Text style={tradeType.meta}>
+            {count?.brand_count ?? 0} brands · {count?.item_count ?? 0} items
+          </Text>}
+        </Pressable>;
+      })}</View>
+    </> : !inResults && business ? <>
+      <View style={[styles.heading, styles.resultHeading]}>
+        <Button variant="tertiary" icon="back" title="All Business Types" onPress={back} />
+        <Text accessibilityRole="header" style={tradeType.title}>{business.name}</Text>
+      </View>
       <View style={styles.heading}><Text accessibilityRole="header" style={tradeType.section}>Shop by brand</Text>
         <Button variant="secondary" compact title="Browse All Items" onPress={() => setBrowseAll(true)} /></View>
       {brands.state.status === 'loading' && <ActivityIndicator accessibilityLabel="Loading brands" />}
       {brands.state.status === 'error' && <><Text style={{color: trade.ink}}>{brands.state.message}</Text><Button variant="secondary" title="Retry brands" onPress={brands.retry} /></>}
-      {brands.state.status === 'ready' && !brandChoices.length && <Text style={{color: trade.ink}}>No priced catalogue brands are available yet.</Text>}
+      {scopedBrands && !brandChoices.length && <Text style={{color: trade.ink}}>No priced catalogue brands are available yet.</Text>}
       <CatalogueGrid label="Shop by brand" items={brandChoices} render={value => {
         const choice = {...value, id: String(value.id)};
-        return <ChoiceCard api={api} token={token} kind="brand" choice={choice} onPress={() => selectRoot('brand', choice)} />;
+        return <ChoiceCard api={api} token={token} kind="brand" choice={choice} businessType={business.id} onPress={() => selectRoot('brand', choice)} />;
       }} />
       <HistoryPager {...brands} />
       <Text accessibilityRole="header" style={tradeType.section}>Shop by category</Text>
@@ -181,11 +236,11 @@ export default function DealerCatalogueBrowser({api, token, renderItems, scrollH
       {categories.state.status === 'error' && <><Text style={{color: trade.ink}}>{categories.state.message}</Text><Button variant="secondary" title="Retry categories" onPress={categories.retry} /></>}
       <CatalogueGrid label="Shop by category" items={[
         ...categoryChoices,
-        ...(categories.state.status === 'ready' && categories.state.data.has_uncategorized
+        ...(scopedCategories?.has_uncategorized
           ? [{id: 'uncategorized', name: 'Uncategorized'}] : []),
       ]} render={value => {
         const choice = {id: String(value.id), name: value.name};
-        return <ChoiceCard api={api} token={token} kind="category" choice={choice} onPress={() => selectRoot('category', choice)} />;
+        return <ChoiceCard api={api} token={token} kind="category" choice={choice} businessType={business.id} onPress={() => selectRoot('category', choice)} />;
       }} />
       <HistoryPager {...categories} />
     </> : waitingForFacets ? (facets.state.status === 'error'
@@ -209,16 +264,16 @@ export default function DealerCatalogueBrowser({api, token, renderItems, scrollH
     </> : <>
       {brands.state.status === 'error' && <Button variant="secondary" title="Retry brands" onPress={brands.retry} />}
       {categories.state.status === 'error' && <Button variant="secondary" title="Retry categories" onPress={categories.retry} />}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+      {business && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
         {root?.kind !== 'category' && <Button variant="navigation" compact icon="grid" title="All categories" selected={!category} onPress={() => setCategory(undefined)} />}
         {root?.kind !== 'category' && categoryChoices.map(value => <Button key={value.id} variant="navigation" compact icon="layers" title={value.name}
           selected={category?.id === String(value.id)} onPress={() => setCategory({id: String(value.id), name: value.name})} />)}
         {!brand && root?.kind !== 'category' && <HistoryPager {...categories} />}
-      </ScrollView>
+      </ScrollView>}
       {brand && root?.kind !== 'brand' && <Button variant="tertiary" compact title="All brands" onPress={() => {
         setBrand(undefined); setBrowseAll(true);
       }} />}
-      {!brand && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+      {business && !brand && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
         <Button variant="navigation" compact title="All brands" selected={!brand} onPress={() => setBrand(undefined)} />
         {brandChoices.map(value => <Button key={value.id} variant="navigation" compact title={value.name}
           onPress={() => setBrand({...value, id: String(value.id)})} />)}
@@ -239,6 +294,8 @@ export default function DealerCatalogueBrowser({api, token, renderItems, scrollH
 }
 
 const styles = StyleSheet.create({
+  businessCards: {flexDirection: 'row', gap: 12, width: '100%', maxWidth: 680},
+  businessCard: {minWidth: 0, minHeight: 128, padding: 14, gap: 10},
   container: {gap: 12, maxWidth: 1440, width: '100%', alignSelf: 'center'},
   heading: {gap: 8, alignItems: 'flex-start'},
   resultHeading: {backgroundColor: trade.surface, padding: 12, borderRadius: 14, borderLeftWidth: 3, borderLeftColor: trade.accent},

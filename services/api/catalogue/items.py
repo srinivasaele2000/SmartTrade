@@ -15,6 +15,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from companies.permissions import HasStaffPermission
+from .business_types import DEALER_BUSINESS_TYPES, filter_business_type, with_business_type
 from .identity import lock_catalogue_brands, require_available_code
 from .media import attachment, media_url, storage, validate_file
 from .search import STAR_PRIORITY, search_products
@@ -171,7 +172,17 @@ class CatalogueItems(APIView):
 
     def get(self, request):
         curated = dealer_catalogue(request)
-        query = products().filter(pk__in=visible_catalogue(request).values('pk'), catalogue_price__isnull=False)
+        query = products().filter(
+            pk__in=filter_business_type(visible_catalogue(request), request).values('pk'), catalogue_price__isnull=False,
+        )
+        if request.query_params.get('facets') == 'business_types':
+            counts = with_business_type(query).order_by().values('catalogue_business_type').annotate(
+                item_count=Count('pk'), brand_count=Count('brand_category__brand_id', distinct=True),
+            )
+            return Response({'business_types': [
+                {'id': group['catalogue_business_type'], 'item_count': group['item_count'], 'brand_count': group['brand_count']}
+                for group in counts if group['catalogue_business_type'] in DEALER_BUSINESS_TYPES
+            ]})
         query = query.select_related('curated_sub_category').prefetch_related(None).prefetch_related('official_media')
         for parameter, field in [('category', 'brand_category__category_id'), ('brand', 'brand_category__brand_id')]:
             value = request.query_params.get(parameter, '').strip()

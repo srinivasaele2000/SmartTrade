@@ -13,22 +13,26 @@ const compile = source => ts.transpileModule(source, {compilerOptions: {
 
 function fixture(platform = 'android', groups = []) {
   const states = [], refs = [], effects = [], requests = [], loaders = [], pages = [];
-  let stateIndex, refIndex, historyIndex;
+  let stateIndex, refIndex, historyIndex, resourceIndex;
   let text = '';
   let hardwareBack;
   const products = [
     {id: 1, name: 'Anchor switch', brand: '7', category: '2', series: '19'},
     {id: 2, name: 'Other cable', brand: '8', category: '3'},
+    {id: 3, name: 'Skipper pipe', brand: '9', category: '4'},
   ];
   const brands = [
     {id: 7, name: 'ANCHOR', categories: [{id: 2, name: 'Switchgear'}]},
     {id: 8, name: 'Other', categories: [{id: 3, name: 'Cables'}]},
+    {id: 9, name: 'SKIPPER', categories: [{id: 4, name: 'Pipes'}]},
   ];
-  const categories = [{id: 2, name: 'Switchgear', active: true}, {id: 3, name: 'Cables', active: true}];
+  const categories = [{id: 2, name: 'Switchgear', active: true}, {id: 3, name: 'Cables', active: true}, {id: 4, name: 'Pipes', active: true}];
   const page = results => ({results, count: results.length, next: null, previous: null});
   const api = {
-    brands: async filters => page(brands.filter(b => !filters.category || b.categories.some(c => String(c.id) === filters.category))),
-    categories: async () => page(categories),
+    brands: async filters => page(brands.filter(b => (b.id === 9) === (filters.business_type === 'PLUMBING') &&
+      (!filters.category || b.categories.some(c => String(c.id) === filters.category)))),
+    categories: async (_page, _signal, _scope, businessType) => page(categories.filter(c =>
+      (c.id === 4) === (businessType === 'PLUMBING'))),
   };
   const react = {
     useCallback: callback => callback,
@@ -50,7 +54,9 @@ function fixture(platform = 'android', groups = []) {
     './trade-theme': theme,
     './Button': {Button: props => jsx('Button', props)},
     './HistoryPager': {HistoryPager: props => jsx('HistoryPager', props)},
-    './useResource': {useResource: () => ({state: {status: 'ready', data: {count: 2, sub_categories: groups}}})},
+    './useResource': {useResource: () => ({state: {status: 'ready', data: resourceIndex++ === 0
+      ? [{id: 'ELECTRICAL', brand_count: 2, item_count: 2}, {id: 'PLUMBING', brand_count: 1, item_count: 1}]
+      : {count: 2, sub_categories: groups}}})},
     './useDebouncedSearch': {useDebouncedSearch: () => ({
       text, query: text.trim(), change(value) {text = value;}, submit() {}, pending: false,
     })},
@@ -70,6 +76,7 @@ function fixture(platform = 'android', groups = []) {
       requests.push(path);
       const filters = new URL(path, 'http://example.test').searchParams;
       return page(products.filter(p =>
+        (!filters.get('business_type') || (p.id === 3) === (filters.get('business_type') === 'PLUMBING')) &&
         (!filters.get('sub_category') || p.series === filters.get('sub_category')) &&
         (!filters.get('brand') || p.brand === filters.get('brand')) &&
         (!filters.get('category') || p.category === filters.get('category')) &&
@@ -84,7 +91,7 @@ function fixture(platform = 'android', groups = []) {
   new Function('require', 'exports', compile(source))(name => imports[name], exports);
   let nodes;
   function render() {
-    stateIndex = refIndex = historyIndex = 0;
+    stateIndex = refIndex = historyIndex = resourceIndex = 0;
     effects.length = 0;
     nodes = [];
     function visit(node) {
@@ -103,6 +110,11 @@ function fixture(platform = 'android', groups = []) {
   }
   return {
     refresh, requests, effects,
+    async openElectrical() {
+      await refresh();
+      nodes.find(node => node.props?.accessibilityLabel === 'Browse Electrical').props.onPress();
+      await refresh();
+    },
     productPager: () => nodes.find(node => node.type === 'HistoryPager' && node.props.state.data?.results.some(item => item.price_per_unit || item.series)),
     get: label => nodes.find(node => node.props?.title === label || node.props?.accessibilityLabel === label),
     columnCounts: label => nodes.find(node => node.props?.accessibilityLabel === label).props.children
@@ -113,20 +125,40 @@ function fixture(platform = 'android', groups = []) {
   };
 }
 
-test('dealer landing loads choices without fetching the product catalogue', async () => {
+test('dealer landing shows only business cards, then scopes brands and categories until Back', async () => {
   const app = fixture();
   await app.refresh();
+  assert.ok(app.get('Browse Electrical'));
+  assert.ok(app.get('Browse Plumbing'));
+  assert.equal(app.get('Shop by brand'), undefined);
+  assert.equal(app.get('Shop by category'), undefined);
+  assert.equal(app.get('Browse ANCHOR'), undefined);
+  await app.openElectrical();
   assert.ok(app.get('Browse ANCHOR'));
   assert.ok(app.get('Browse Switchgear'));
+  assert.equal(app.get('Browse SKIPPER'), undefined);
+  assert.equal(app.get('Browse Pipes'), undefined);
   assert.deepEqual(app.columnCounts('Shop by brand'), [2]);
   assert.deepEqual(app.columnCounts('Shop by category'), [2]);
+  app.get('All Business Types').props.onPress();
+  await app.refresh();
+  app.get('Browse Plumbing').props.onPress();
+  await app.refresh();
+  assert.ok(app.get('Browse SKIPPER'));
+  assert.ok(app.get('Browse Pipes'));
+  assert.equal(app.get('Browse ANCHOR'), undefined);
+  assert.equal(app.get('Browse Switchgear'), undefined);
   assert.deepEqual(app.products(), []);
   assert.deepEqual(app.requests, []);
+  app.get('All Business Types').props.onPress();
+  await app.refresh();
+  assert.ok(app.get('Browse Electrical'));
+  assert.equal(app.get('Browse SKIPPER'), undefined);
 });
 
 test('brand drill-down filters items and hardware back restores the landing cards', async () => {
   const app = fixture();
-  await app.refresh();
+  await app.openElectrical();
   app.get('Browse ANCHOR').props.onPress();
   await app.refresh();
   assert.deepEqual(app.products(), ['Anchor switch']);
@@ -142,7 +174,7 @@ test('brand drill-down filters items and hardware back restores the landing card
 
 test('category drill-down scopes brands and the back button resets filters', async () => {
   const app = fixture();
-  await app.refresh();
+  await app.openElectrical();
   app.get('Browse Cables').props.onPress();
   await app.refresh();
   assert.deepEqual(app.products(), ['Other cable']);
@@ -163,6 +195,7 @@ test('typing on landing searches all catalogue items without a card selection', 
   assert.equal(params.get('search'), 'cable');
   assert.equal(params.get('brand'), '');
   assert.equal(params.get('category'), '');
+  assert.equal(params.get('business_type'), null);
 });
 
 
@@ -182,26 +215,31 @@ test('browser Back returns from the product view without leaving the dealer home
   };
   try {
     const app = fixture('web', [{id: '19', name: 'Modular Switches', count: 1}, {id: '20', name: 'Plates & Frames', count: 1}]);
-    await app.refresh();
+    await app.openElectrical();
+    const cleanup = app.effects[0]();
     app.get('Browse ANCHOR').props.onPress();
     await app.refresh();
-    const cleanup = app.effects[0]();
+    app.effects[1]();
     assert.match(history.state.dealerCatalogue, /^smarttrade-catalogue-/);
-  assert.deepEqual(app.columnCounts('Sub-Categories'), [2]);
+    assert.deepEqual(app.columnCounts('Sub-Categories'), [2]);
     app.get('Browse Modular Switches').props.onPress();
     await app.refresh();
     app.effects[1]();
-    assert.equal(history.state.catalogueDepth, 2);
+    assert.equal(history.state.catalogueDepth, 3);
     history.back();
     listener();
     await app.refresh();
     assert.ok(app.get('Browse Modular Switches'));
-    assert.equal(history.state.catalogueDepth, 1);
+    assert.equal(history.state.catalogueDepth, 2);
+    history.back();
+    listener();
+    await app.refresh();
+    assert.ok(app.get('Browse ANCHOR'));
     history.back();
     listener();
     cleanup();
     await app.refresh();
-    assert.ok(app.get('Browse ANCHOR'));
+    assert.ok(app.get('Browse Electrical'));
     assert.deepEqual(app.products(), []);
   } finally {
     if (original === undefined) delete globalThis.window;
@@ -212,7 +250,7 @@ test('browser Back returns from the product view without leaving the dealer home
 
 test('brand search composes with the category and Browse All Items is an explicit choice', async () => {
   const app = fixture();
-  await app.refresh();
+  await app.openElectrical();
   app.get('Browse All Items').props.onPress();
   await app.refresh();
   assert.deepEqual(app.products(), ['Anchor switch', 'Other cable']);
@@ -224,7 +262,7 @@ test('brand search composes with the category and Browse All Items is an explici
   app.get('Search catalogue items').props.onChangeText('switch');
   await app.refresh();
   const params = new URL(app.requests.at(-1), 'http://example.test').searchParams;
-  assert.deepEqual(Object.fromEntries(params), {scope: 'dealer_priced', page_size: '50', search: 'switch', brand: '7', category: '2'});
+  assert.deepEqual(Object.fromEntries(params), {scope: 'dealer_priced', page_size: '50', search: 'switch', brand: '7', category: '2', business_type: 'ELECTRICAL'});
   assert.deepEqual(app.products(), ['Anchor switch']);
   app.get('Back to Brands & Categories').props.onPress();
   await app.refresh();
@@ -235,7 +273,7 @@ test('brand search composes with the category and Browse All Items is an explici
 
 test('brand opens multiple sub-categories before fetching items and Back steps through each level', async () => {
   const app = fixture('android', [{id: '19', name: 'Modular Switches', count: 1}, {id: '20', name: 'Plates & Frames', count: 1}]);
-  await app.refresh();
+  await app.openElectrical();
   app.get('Browse ANCHOR').props.onPress();
   await app.refresh();
   assert.ok(app.get('View All ANCHOR Items (2)'));
@@ -255,7 +293,7 @@ test('brand opens multiple sub-categories before fetching items and Back steps t
 
 test('a single curated sub-category is displayed with its product count', async () => {
   const app = fixture('android', [{id: '19', name: 'Modular Switches', count: 1}]);
-  await app.refresh();
+  await app.openElectrical();
   app.get('Browse Switchgear').props.onPress();
   await app.refresh();
   assert.ok(app.get('Browse Modular Switches'));
@@ -267,7 +305,7 @@ test('a single curated sub-category is displayed with its product count', async 
 
 test('switching between grid and billing views keeps results without a product pager', async () => {
   const app = fixture();
-  await app.refresh();
+  await app.openElectrical();
   app.get('Browse All Items').props.onPress();
   await app.refresh();
   const products = app.products();
