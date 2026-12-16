@@ -7,6 +7,7 @@ export const pages = [
   { id: 'catalogues', label: 'Catalogue vault', title: 'Catalogue vault', description: 'Upload, organise, and review brand catalogue files.' },
   { id: 'dealers', label: 'Dealer network', title: 'Dealer network', description: 'Review dealer businesses, branches, and stock listings.' },
   { id: 'dealer-directory', label: 'Dealer directory', title: 'Dealer directory', description: 'Find registered dealers and view the worker contacts they’ve shared with permission.' },
+  { id: 'distributors', label: 'Distributors', title: 'Distributors', description: 'Manage distributor contacts and the brands they supply.' },
   { id: 'messages', label: 'Messages', title: 'Messages', description: 'Read and reply to dealer support conversations.' },
   { id: 'banners', label: 'Promotional banners', title: 'Promotional banners', description: 'Choose which promotions dealers see, when they appear, and where they lead.' },
   { id: 'enquiries', label: 'Customer enquiries', title: 'Customer enquiries', description: 'Follow customer enquiries and the quotes dealers send.' },

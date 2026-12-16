@@ -55,12 +55,13 @@ function documentLines(items: EstimateLine[], amounts: string[], rate: string) {
   }));
 }
 
-export default function DealerEstimateScreen({api, token, accountId, initialTab = 'Items', active = true, desktop = false, tabRequest, onWorkspaceChange, searchRequest, onSearchHandled, onOfflineFilesChanged}: {
+export default function DealerEstimateScreen({api, token, accountId, initialTab = 'Items', active = true, desktop = false, tabRequest, onWorkspaceChange, searchRequest, onSearchHandled, onOfflineFilesChanged, onOpenProduct}: {
   api: ApiClient; token: string; accountId: number; initialTab?: DealerTab; active?: boolean; desktop?: boolean;
   tabRequest?: {tab: DealerTab; add?: boolean};
   onWorkspaceChange?: (value: {tab: DealerTab; count: number}) => void;
   searchRequest?: {text: string}; onSearchHandled?: () => void;
   onOfflineFilesChanged?: () => void;
+  onOpenProduct?: (id: number) => void;
 }) {
   const {width} = useWindowDimensions();
   const compact = width < 700;
@@ -452,7 +453,8 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
           };
           const Card = layout === 'billing' ? ProductBillingRow : ProductGridCard;
           return <Card name={item.name} brand={item.brand_name} code={item.product_code} hsn={item.hsn_sac_code}
-            price={inr(item.price_per_unit)} apiBase={api.base} image={item.image_url}>
+            price={inr(item.price_per_unit)} apiBase={api.base} image={item.image_url} distributors={item.distributors}
+            onOpenDetails={onOpenProduct ? () => onOpenProduct(item.id) : undefined}>
             {line ? <View style={itemStyles.cardStepper}>
               <Button variant="tertiary" gridIconOnly icon="minus" title="Decrease quantity" disabled={busy || finalized}
                 accessibilityLabel={`Decrease quantity of ${item.name}`} onPress={() => step(-1)} />

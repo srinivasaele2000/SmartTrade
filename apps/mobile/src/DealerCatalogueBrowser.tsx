@@ -13,9 +13,10 @@ import {useHistoryPage} from './useHistoryPage';
 import {useDebouncedSearch} from './useDebouncedSearch';
 import {useResource} from './useResource';
 import {useScrollToTop, type ScreenScrollRef} from './useScrollToTop';
+import {DistributorLink} from './DistributorContact';
 import {font, cardElevation, trade, tradeType} from './trade-theme';
 
-type Choice = {id: string; name: string; categories?: Brand['categories']};
+type Choice = {id: string; name: string; categories?: Brand['categories']; distributors?: Brand['distributors']};
 type Facets = {count: number; sub_categories: {id: string; name: string; count: number}[]};
 const emptyFacets: Facets = {count: 0, sub_categories: []};
 const businessTypes = [
@@ -174,9 +175,9 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
     return () => {scrollHandler.current = null;};
   }, [scrollHandler, active, showGrid, search.pending, products.onScroll]);
   const loadBrands = useCallback(async (page: number, signal: AbortSignal) => ({
-    ...(businessType ? await api.brands({scope: 'dealer_priced', category: category?.id, business_type: businessType}, page, signal) : emptyPage),
+    ...(businessType ? await api.brands({scope: 'dealer_priced', category: category?.id, business_type: businessType}, page, signal, token) : emptyPage),
     businessType,
-  }), [api, category?.id, businessType]);
+  }), [api, category?.id, businessType, token]);
   const loadCategories = useCallback(async (page: number, signal: AbortSignal) => ({
     ...(businessType ? await api.categories(page, signal, 'dealer_priced', businessType) : emptyPage),
     businessType,
@@ -196,6 +197,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
       <Button variant="tertiary" icon="back" title={resultDepth === 2 ? `Back to ${root?.choice.name} Sub-Categories` : business ? 'Back to Brands & Categories' : 'All Business Types'} onPress={back} />
       <Text style={tradeType.meta}>{['Catalog', business?.name, root?.choice.name, series && groups.find(group => group.id === series)?.name].filter(Boolean).join(' › ')}</Text>
       <Text accessibilityRole="header" style={tradeType.title}>{heading}</Text>
+      {!!brand?.distributors?.length && <DistributorLink contacts={brand.distributors} />}
       {showGrid && !search.pending && products.state.status === 'ready' && <Text style={tradeType.meta} accessibilityLiveRegion="polite">
         {products.state.data.count} matching items
       </Text>}

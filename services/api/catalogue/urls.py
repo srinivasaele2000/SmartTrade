@@ -1,9 +1,13 @@
 from django.urls import path
-from . import curation, extraction, items, vault
+from . import curation, distributors, extraction, items, vault
 from .media import StaffProductMedia
 from .views import OwnerBrand, StaffBrands, StaffCategory, StaffCatalogueAudit, Categories, ModerateProduct, OwnerCatalogue, OwnerProduct, OwnerVariant, OwnerVariants, PublicBrands, PublicProduct, PublicProducts, StaffCategories, StaffProducts
 
 urlpatterns = [
+    path('staff/distributors/', distributors.StaffDistributors.as_view()),
+    path('staff/distributors/brands/', distributors.StaffDistributorBrands.as_view()),
+    path('staff/distributors/<int:pk>/', distributors.StaffDistributorDetail.as_view()),
+    path('distributors/', distributors.DealerDistributors.as_view()),
     path('staff/catalogue/curation/brands/', curation.CurationBrands.as_view()),
     path('staff/catalogue/curation/brands/<int:brand_id>/sub-categories/', curation.BrandSubCategories.as_view()),
     path('staff/catalogue/curation/brands/<int:brand_id>/sub-categories/<int:pk>/', curation.SubCategoryDetail.as_view()),

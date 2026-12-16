@@ -1,4 +1,5 @@
 from rest_framework import serializers
+from .distributor_contacts import distributor_contacts
 from .media import attachment, media_metadata, media_url
 from .models import Brand, BrandCategory, Category, Product, ProductVariant
 
@@ -36,6 +37,10 @@ class BrandSerializer(StrictSerializer):
 class PublicBrandSerializer(serializers.ModelSerializer):
     company_name = serializers.CharField(source='company.legal_name', read_only=True)
     categories = serializers.SerializerMethodField()
+    distributors = serializers.SerializerMethodField()
+
+    def get_distributors(self, brand):
+        return distributor_contacts(brand)
 
     def get_categories(self, instance):
         links = getattr(instance, 'public_category_links', instance.category_links.all())
@@ -47,7 +52,7 @@ class PublicBrandSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Brand
-        fields = ['id', 'name', 'company_name', 'categories']
+        fields = ['id', 'name', 'company_name', 'categories', 'distributors']
         read_only_fields = fields
 
 
@@ -81,6 +86,10 @@ class ProductSerializer(StrictSerializer):
     catalogue_pdf_url = serializers.SerializerMethodField()
     image_attachment = serializers.SerializerMethodField()
     pdf_attachment = serializers.SerializerMethodField()
+    distributors = serializers.SerializerMethodField()
+
+    def get_distributors(self, product):
+        return distributor_contacts(product.brand_category.brand)
 
     def get_primary_image_url(self, product):
         return media_url(self.context.get('request'), attachment(product, 'image'))
@@ -106,7 +115,7 @@ class ProductSerializer(StrictSerializer):
 
     class Meta:
         model = Product
-        fields = ['id', 'brand_category', 'brand_id', 'company_id', 'brand_name', 'company_name', 'category_name', 'name', 'code', 'description', 'specifications', 'unit', 'catalogue_price', 'currency', 'state', 'moderation_state', 'updated_at', 'variants', 'primary_image_url', 'catalogue_pdf_url', 'image_attachment', 'pdf_attachment']
+        fields = ['id', 'brand_category', 'brand_id', 'company_id', 'brand_name', 'company_name', 'category_name', 'name', 'code', 'description', 'specifications', 'unit', 'catalogue_price', 'currency', 'state', 'moderation_state', 'updated_at', 'variants', 'primary_image_url', 'catalogue_pdf_url', 'image_attachment', 'pdf_attachment', 'distributors']
         read_only_fields = ['id', 'moderation_state', 'updated_at']
 
     def validate_specifications(self, value):

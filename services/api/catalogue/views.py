@@ -11,6 +11,7 @@ from accounts.models import AccountType
 from companies.models import CompanyProfile
 from companies.permissions import HasStaffPermission, IsCompanyAccount
 from .business_types import filter_business_type
+from .distributor_contacts import PrivateDistributorResponse, with_distributors
 from .identity import lock_catalogue_brands, require_available_code
 from .models import Brand, BrandCategory, CatalogueAudit, Category, Product, ProductVariant
 from .search import search_products
@@ -69,7 +70,7 @@ def audit(request, action, instance, snapshot, reason=''):
     CatalogueAudit.objects.create(**values)
 
 
-class PublicProducts(generics.ListAPIView):
+class PublicProducts(PrivateDistributorResponse, generics.ListAPIView):
     permission_classes = [AllowAny]
     serializer_class = ProductSerializer
     pagination_class = Pages
@@ -108,7 +109,10 @@ class PublicProducts(generics.ListAPIView):
             if not sub_category.isdecimal():
                 raise serializers.ValidationError({'sub_category': 'Choose a valid sub-category.'})
             qs = qs.filter(curated_sub_category_id=sub_category)
-        return search_products(qs, self.request.query_params.get('search', ''), prioritize_stars=dealer)
+        return with_distributors(
+            search_products(qs, self.request.query_params.get('search', ''), prioritize_stars=dealer),
+            self.request, 'brand_category__brand__',
+        )
 
     def list(self, request, *args, **kwargs):
         response = super().list(request, *args, **kwargs)
@@ -117,7 +121,7 @@ class PublicProducts(generics.ListAPIView):
         return response
 
 
-class PublicBrands(generics.ListAPIView):
+class PublicBrands(PrivateDistributorResponse, generics.ListAPIView):
     permission_classes = [AllowAny]
     serializer_class = PublicBrandSerializer
     pagination_class = Pages
@@ -146,10 +150,10 @@ class PublicBrands(generics.ListAPIView):
             )
         for term in self.request.query_params.get('search', '').split():
             qs = qs.filter(Q(name__icontains=term) | Q(company__legal_name__icontains=term))
-        return qs.distinct().order_by('name', 'pk')
+        return with_distributors(qs.distinct().order_by('name', 'pk'), self.request)
 
 
-class PublicProduct(generics.RetrieveAPIView):
+class PublicProduct(PrivateDistributorResponse, generics.RetrieveAPIView):
     permission_classes = [AllowAny]
     serializer_class = ProductSerializer
 
@@ -157,7 +161,8 @@ class PublicProduct(generics.RetrieveAPIView):
         return super().get_serializer_context() | {'public': True}
 
     def get_queryset(self):
-        return products().filter(pk__in=visible_catalogue(self.request).values('pk'))
+        return with_distributors(products().filter(pk__in=visible_catalogue(self.request).values('pk')),
+                                 self.request, 'brand_category__brand__')
 
 
 class Categories(generics.ListAPIView):

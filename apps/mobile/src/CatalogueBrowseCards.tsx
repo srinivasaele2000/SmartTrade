@@ -1,3 +1,5 @@
+import {DistributorLink} from './DistributorContact';
+import type {DistributorContact} from './api';
 import {type ReactNode} from 'react';
 import {Pressable, StyleSheet, Text, useWindowDimensions, View} from 'react-native';
 import {Cable, LayoutGrid, Lightbulb, Package, Pipette, ToggleLeft, Waves} from './icons';
@@ -41,9 +43,10 @@ export function CatalogueGrid<T extends {id: number | string}>({items, render, l
   </View>;
 }
 
-export function ProductGridCard({name, brand, code, hsn, pack, price, apiBase, image, inStock, children}: {
+export function ProductGridCard({name, brand, code, hsn, pack, price, apiBase, image, inStock, children, distributors, onOpenDetails}: {
   name: string; brand: string; code: string; hsn?: string; pack?: string; price: string;
   apiBase: string; image?: string | null; inStock?: boolean; children: ReactNode;
+  distributors?: DistributorContact[]; onOpenDetails?: () => void;
 }) {
   return <View style={styles.card}>
     <View style={styles.stage}>
@@ -52,23 +55,27 @@ export function ProductGridCard({name, brand, code, hsn, pack, price, apiBase, i
     </View>
     <View style={styles.details}>
       <Text numberOfLines={1} style={styles.brand}>{brand}</Text>
-      <Text accessibilityRole="header" accessibilityLabel={name} numberOfLines={2} style={styles.productName}>{name}</Text>
+      <Text accessibilityRole={onOpenDetails ? 'link' : 'header'} onPress={onOpenDetails}
+        accessibilityLabel={onOpenDetails ? `View details for ${name}` : name} numberOfLines={2} style={styles.productName}>{name}</Text>
       <Text numberOfLines={1} style={styles.code}>Code {code}</Text>
       <Text numberOfLines={1} style={styles.meta}>{[hsn && 'HSN ' + hsn, pack && 'Pack ' + pack].filter(Boolean).join(' · ') || ' '}</Text>
+      {!!distributors?.length && <DistributorLink contacts={distributors} />}
       <View style={styles.footer}><Text style={styles.price}>{price}</Text>
         <View style={styles.actions}>{children}</View></View>
     </View>
   </View>;
 }
 
-export function ProductBillingRow({name, brand, code, hsn, price, apiBase, image, children, brandBadge}: Omit<Parameters<typeof ProductGridCard>[0], 'inStock'> & {brandBadge?: boolean}) {
+export function ProductBillingRow({name, brand, code, hsn, price, apiBase, image, children, brandBadge, distributors, onOpenDetails}: Omit<Parameters<typeof ProductGridCard>[0], 'inStock'> & {brandBadge?: boolean}) {
   return <View style={styles.billingRow}>
     <View style={styles.billingIdentity}>
       <View style={styles.billingThumbnail}><CatalogueImage apiBase={apiBase} reference={image} name={name} gridBrand={brand} /></View>
       <View style={styles.billingDetails}>
-        <Text accessibilityRole="header" numberOfLines={2} style={styles.billingName}>{name}</Text>
+        <Text accessibilityRole={onOpenDetails ? 'link' : 'header'} onPress={onOpenDetails}
+          accessibilityLabel={onOpenDetails ? `View details for ${name}` : undefined} numberOfLines={2} style={styles.billingName}>{name}</Text>
         <Text style={styles.meta}>{['Code ' + code, hsn && 'HSN ' + hsn].filter(Boolean).join(' · ')}</Text>
         <Text numberOfLines={1} style={[styles.brand, brandBadge && styles.billingBrandBadge]}>{brand}</Text>
+        {!!distributors?.length && <DistributorLink contacts={distributors} />}
       </View>
     </View>
     <View style={styles.billingActions}><Text style={styles.price}>{price}</Text>{children}</View>
@@ -82,7 +89,7 @@ export function ProductBrowseCard({product, apiBase, availability, onOpen}: {
   return <ProductGridCard name={product.name} brand={product.brand_name} code={product.code}
     hsn={String(product.specifications.HSN ?? '')}
     pack={pack && typeof pack === 'object' ? Object.values(pack).join(' / ') : String(pack ?? '')}
-    apiBase={apiBase} image={product.primary_image_url}
+    apiBase={apiBase} image={product.primary_image_url} distributors={product.distributors}
     inStock={availability?.inStock === true}
     price={product.catalogue_price === null ? 'Price not listed' : inr(product.catalogue_price)}>
     <Text style={styles.meta} numberOfLines={2}>{[

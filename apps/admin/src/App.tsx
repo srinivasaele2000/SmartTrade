@@ -3,6 +3,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import ReviewRequests from "./ReviewRequests";
 import Catalogue from "./Catalogue";
 import CatalogueSubCategories from "./CatalogueSubCategories";
+import Distributors from "./Distributors";
 import CatalogueVault from "./CatalogueVault";
 import DealerDirectory from "./DealerDirectory";
 import SupportInbox, {useSupportUnread} from "./SupportInbox";
@@ -21,7 +22,7 @@ import { apkDownloadUrl, loadApkMetadata } from './apkDownload';
 
 const navigationGroups = [
   {label: 'Workspace', ids: ['overview']},
-  {label: 'Network', ids: ['verification', 'review-requests', 'dealers', 'dealer-directory']},
+  {label: 'Network', ids: ['verification', 'review-requests', 'dealers', 'dealer-directory', 'distributors']},
   {label: 'Catalogue', ids: ['catalogue', 'sub-categories', 'catalogues', 'banners']},
   {label: 'Operations', ids: ['messages', 'enquiries', 'orders', 'audit']},
 ] as const;
@@ -504,6 +505,7 @@ function App() {
         {accessToken && page === 'sub-categories' && <CatalogueSubCategories baseUrl={API_BASE} token={accessToken} allowed={Boolean(account?.staff_profile?.permissions.includes('MODERATE_PRODUCTS'))} />}
         {accessToken && page === 'catalogues' && <CatalogueVault baseUrl={API_BASE} token={accessToken} allowed={Boolean(account?.staff_profile?.permissions.includes('MODERATE_PRODUCTS'))} />}
         {accessToken && page === 'dealer-directory' && <DealerDirectory baseUrl={API_BASE} token={accessToken} permissions={account?.staff_profile?.permissions ?? []} />}
+        {accessToken && page === 'distributors' && <Distributors baseUrl={API_BASE} token={accessToken} allowed={Boolean(account?.staff_profile?.permissions.includes('MODERATE_PRODUCTS'))} />}
         {accessToken && canMessage && page === 'messages' && <SupportInbox base={API_BASE} token={accessToken} />}
         {accessToken && canMessage && page === 'banners' && <DealerBanners base={API_BASE} token={accessToken} />}
         {accessToken && page === 'dealers' && <Dealers baseUrl={API_BASE} token={accessToken} permissions={account?.staff_profile?.permissions ?? []} />}

@@ -16,6 +16,7 @@ from rest_framework.views import APIView
 
 from companies.permissions import HasStaffPermission
 from .business_types import DEALER_BUSINESS_TYPES, filter_business_type, with_business_type
+from .distributor_contacts import distributor_contacts, PrivateDistributorResponse, with_distributors
 from .identity import lock_catalogue_brands, require_available_code
 from .media import attachment, media_url, storage, validate_file
 from .search import STAR_PRIORITY, search_products
@@ -56,6 +57,7 @@ class ItemOutput(serializers.ModelSerializer):
     brand_id = serializers.IntegerField(source='brand_category.brand_id')
     category_name = serializers.CharField(source='brand_category.category.name')
     image_url = serializers.SerializerMethodField()
+    distributors = serializers.SerializerMethodField()
     sub_category = serializers.SerializerMethodField()
     curated_sub_category_name = serializers.CharField(source='curated_sub_category.name', read_only=True, default=None)
 
@@ -73,10 +75,13 @@ class ItemOutput(serializers.ModelSerializer):
         image = images.get(product.pk) if images is not None else attachment(product, ProductMedia.Kind.IMAGE)
         return media_url(self.context['request'], image)
 
+    def get_distributors(self, product):
+        return distributor_contacts(product.brand_category.brand)
+
     class Meta:
         model = Product
         fields = ['id', 'name', 'product_code', 'price_per_unit', 'hsn_sac_code', 'brand_id',
-                  'brand_category', 'brand_name', 'category_name', 'sub_category', 'curated_sub_category_name', 'image_url']
+                  'brand_category', 'brand_name', 'category_name', 'sub_category', 'curated_sub_category_name', 'image_url', 'distributors']
 
 
 
@@ -163,7 +168,7 @@ def create_catalogue_item(request, fields, saved_files, *, pack_size=None):
     return product, result
 
 
-class CatalogueItems(APIView):
+class CatalogueItems(PrivateDistributorResponse, APIView):
     parser_classes = [MultiPartParser]
     required_staff_permission = 'MODERATE_PRODUCTS'
 
@@ -239,7 +244,7 @@ class CatalogueItems(APIView):
         paginator = Pages()
         if newest:
             paginator.page_size = 50
-        items = paginator.paginate_queryset(query, request)
+        items = paginator.paginate_queryset(with_distributors(query, request, 'brand_category__brand__'), request)
         output = StaffItemOutput if staff else ItemOutput
         return paginator.get_paginated_response(output(items, many=True, context={'request': request, 'curated': curated}).data)
 

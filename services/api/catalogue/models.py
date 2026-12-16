@@ -29,6 +29,21 @@ class BrandCategory(models.Model):
         constraints = [models.UniqueConstraint(fields=['brand', 'category'], name='catalogue_brand_category_unique')]
 
 
+class Distributor(models.Model):
+    firm_name = models.CharField(max_length=160)
+    contact_name = models.CharField(max_length=120)
+    mobile_number = models.CharField(max_length=13)
+    pin_code = models.CharField(max_length=6)
+    city = models.CharField('City / Town / Village', max_length=120)
+    brands = models.ManyToManyField(Brand, blank=True, related_name='distributors')
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['firm_name', 'pk']
+
+
 class SubCategory(models.Model):
     brand = models.ForeignKey(Brand, on_delete=models.PROTECT, related_name='sub_categories')
     name = models.CharField(max_length=120)

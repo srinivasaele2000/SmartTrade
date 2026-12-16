@@ -1,11 +1,14 @@
 export type Category = { id: number; name: string; active: boolean };
-export type Brand = { id: number; name: string; company_name: string; categories: { id: number; name: string }[] };
+export type DistributorContact = {id: number; firm_name: string; contact_name: string; mobile_number: string; city: string; pin_code: string};
+export type Distributor = DistributorContact & {brands: {id: number; name: string}[]};
+export type Brand = { id: number; name: string; company_name: string; categories: { id: number; name: string }[]; distributors?: DistributorContact[] };
 export type Variant = { id: number; product: number; sku: string; name: string; attributes: Record<string, unknown>; active: boolean };
 export type Product = {
   id: number; name: string; code: string; brand_id?: number; company_id?: number; brand_name: string; company_name: string; category_name: string;
   description: string; specifications: Record<string, unknown>; unit: string;
   catalogue_price: string | null; currency: string; variants: Variant[];
   primary_image_url?: string | null; catalogue_pdf_url?: string | null;
+  distributors?: DistributorContact[];
 };
 export type Branch = { id: number; branch_name: string; address: string; pin_code: string; locality: string; district: string; state: string; country: string };
 export type Listing = {
@@ -49,7 +52,7 @@ export function mapProduct(value: unknown): Product {
   const price = nullable(p.catalogue_price), currency = text(p.currency);
   if ((price === null && currency !== '') || (price !== null && currency !== 'INR')) throw new ApiError('Unexpected catalogue currency.');
   return {
-    ...mediaFields(p),
+    ...mediaFields(p), ...distributorFields(p),
     id: number(p.id), name: text(p.name), code: text(p.code), brand_id: typeof p.brand_id === 'number' ? p.brand_id : undefined, company_id: typeof p.company_id === 'number' ? p.company_id : undefined, brand_name: text(p.brand_name), company_name: text(p.company_name), category_name: text(p.category_name),
     description: text(p.description), specifications: object(p.specifications), unit: text(p.unit), catalogue_price: price, currency,
     variants: array(p.variants).map(value => { const v = object(value); return { id: number(v.id), product: number(v.product), name: text(v.name), sku: text(v.sku), attributes: object(v.attributes), active: v.active === true }; }).filter(v => v.active),
@@ -73,9 +76,19 @@ export function mapListing(value: unknown): Listing {
 export function mapBrand(value: unknown): Brand {
   const brand = object(value);
   return {
-    id: number(brand.id), name: text(brand.name), company_name: text(brand.company_name),
+    id: number(brand.id), name: text(brand.name), company_name: text(brand.company_name), ...distributorFields(brand),
     categories: array(brand.categories).map(value => { const category = object(value); return { id: number(category.id), name: text(category.name) }; }),
   };
+}
+
+function mapDistributorContact(value: unknown): DistributorContact {
+  const d = object(value);
+  return {id: number(d.id), firm_name: text(d.firm_name), contact_name: text(d.contact_name),
+    mobile_number: text(d.mobile_number), city: text(d.city), pin_code: text(d.pin_code)};
+}
+
+function distributorFields(value: Record<string, unknown>) {
+  return Array.isArray(value.distributors) ? {distributors: value.distributors.map(mapDistributorContact)} : {};
 }
 function mapPage<T>(value: unknown, map: (value: unknown) => T): Page<T> {
   const p = object(value);
@@ -225,9 +238,18 @@ export class ApiClient {
     const categories = mapPage(value, value => { const c = object(value); return { id: number(c.id), name: text(c.name), active: c.active === true }; });
     return {...categories, has_uncategorized: object(value).has_uncategorized === true};
   }
-  async brands(filters: BrandFilters, page: number, signal?: AbortSignal) {
+  async brands(filters: BrandFilters, page: number, signal?: AbortSignal, token?: string) {
     if (filters.category && !/^(?:\d+|uncategorized)$/i.test(filters.category.trim())) throw new ApiError('Category ID must contain digits only.');
-    return mapPage(await this.get(`/catalogue/brands?${query(filters, page)}`, signal), mapBrand);
+    return mapPage(await this.get(`/catalogue/brands?${query(filters, page)}`, signal, token), mapBrand);
+  }
+  async distributors(search: string, page: number, signal: AbortSignal, token: string) {
+    return mapPage(await this.get(`/distributors/?${query({search, page_size: '50'}, page)}`, signal, token), value => {
+      const row = object(value);
+      return {...mapDistributorContact(row), brands: array(row.brands).map(value => {
+        const brand = object(value);
+        return {id: number(brand.id), name: text(brand.name)};
+      })};
+    });
   }
   async dealers(product: number | null, filters: DealerFilters, page: number, token: string | null, signal?: AbortSignal): Promise<Discovery> {
     if (!token) throw new ApiError('Sign in is required to discover dealer branches.', 401);
