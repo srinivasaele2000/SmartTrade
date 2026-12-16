@@ -1,3 +1,5 @@
+import {counterDraftLabel, hasCounterDetails, type CounterDraft} from './counter-drafts';
+import {readCounterDrafts, writeCounterDrafts} from './counter-draft-storage';
 import {showAlert} from './platform-alert';
 import {useCallback, useEffect, useRef, useState, type ComponentRef} from 'react';
 import {ActivityIndicator, KeyboardAvoidingView, Platform, Share, Modal, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputFocusEvent, type NativeScrollEvent, type NativeSyntheticEvent} from 'react-native';
@@ -78,6 +80,36 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
   const loadBills = useCallback((page: number, signal: AbortSignal) => estimatePage<Bill>(api, billsPath, page, token, signal), [api, token]);
   const loadEstimates = useCallback((page: number, signal: AbortSignal) => estimatePage<Estimate>(api, estimatesPath, page, token, signal), [api, token]);
+  const [held, setHeld] = useState<CounterDraft[]>([]);
+  const [cartId, setCartId] = useState(1);
+  const nextCartId = useRef(2);
+  const pendingDraftWrite = useRef(Promise.resolve());
+  const draftStorageReady = useRef(false);
+  const changedDuringRead = useRef(false);
+
+  useEffect(() => {
+    let active = true;
+    void readCounterDrafts(accountId).then(drafts => {
+      if (!active) return;
+      draftStorageReady.current = true;
+      if (changedDuringRead.current) {
+        const recovered = drafts.map(draft => ({...draft, id: nextCartId.current++}));
+        setHeld(current => [...current, ...recovered]);
+      } else if (drafts.length) {
+        nextCartId.current = Math.max(1, ...drafts.map(draft => draft.id)) + 2;
+        setCartId(nextCartId.current - 1);
+        setHeld(drafts);
+      }
+    }).catch(() => {if (active) setMessage('Could not read held carts from this device.');});
+    return () => {active = false;};
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!draftStorageReady.current) return;
+    pendingDraftWrite.current = pendingDraftWrite.current
+      .then(() => writeCounterDrafts(accountId, held))
+      .catch(() => {setMessage('Held carts are available for this session. Could not save them on this device.');});
+  }, [accountId, held]);
   const bills = useHistoryPage(loadBills);
   const estimates = useHistoryPage(loadEstimates);
   const totals = estimateTotals(items, discount, mode, rate);
@@ -94,6 +126,79 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
     total_amount: totals.total, sub_total: totals.subtotal, discount_amount: totals.discount,
     taxable_amount: totals.taxable, cgst_amount: totals.cgst, sgst_amount: totals.sgst, igst_amount: totals.igst,
   };
+
+  const currentCart: CounterDraft = {id: cartId, items, customer, mobile, discount, rate, mode, saved, dirty, total: estimateAmounts.total_amount};
+  const occupied = hasCounterDetails(currentCart);
+  const openCart = occupied && !finalized && (saved?.status !== 'SHARED' || dirty);
+
+  function openCounterDraft(draft: CounterDraft) {
+    setCartId(draft.id);
+    setItems(draft.items); setCustomer(draft.customer); setMobile(draft.mobile);
+    setDiscount(draft.discount); setRate(draft.rate); setMode(draft.mode);
+    setSaved(draft.saved); setDirty(draft.dirty);
+    setPending(undefined); setEstimateListOnly(false); setError(''); setMessage('');
+  }
+
+  function freshCounterCart() {
+    resetEstimate();
+    setCartId(nextCartId.current++);
+  }
+
+  function holdCurrentCart() {
+    if (!openCart || busy) return;
+    changedDuringRead.current = true;
+    setHeld(current => [...current, currentCart]);
+    freshCounterCart();
+    setMessage(`Cart held · ${counterDraftLabel(currentCart)}. Ready for the next customer.`);
+  }
+
+  function switchCounterCart(target: CounterDraft) {
+    if (target.id === cartId || busy) return;
+    changedDuringRead.current = true;
+    setHeld(current => {
+      const remaining = current.filter(item => item.id !== target.id);
+      return openCart ? [...remaining, currentCart] : remaining;
+    });
+    openCounterDraft(target);
+  }
+
+  function finishCounterCart(message: string) {
+    const [next, ...remaining] = held;
+    changedDuringRead.current = true;
+    if (next) {
+      setHeld(remaining);
+      openCounterDraft(next);
+    } else {
+      freshCounterCart();
+    }
+    setMessage(message);
+  }
+
+  function discardCounterCart() {
+    showAlert('Discard this cart?', 'This clears the current cart from the switcher.', [
+      {text: 'Cancel', style: 'cancel'},
+      {text: 'Discard cart', style: 'destructive', onPress: () => {
+        if (!saved || saved.status !== 'DRAFT') {
+          finishCounterCart('Cart discarded.');
+          return;
+        }
+        void perform(async () => {
+          await api.get(estimatesPath + saved.id + '/', undefined, token, {method: 'PATCH', body: JSON.stringify({status: 'CANCELLED'})});
+          estimates.refresh();
+          finishCounterCart('Cart discarded.');
+        }, 'Could not discard the draft');
+      }},
+    ]);
+  }
+
+  function renderDraftSwitcher(dark = false) {
+    return held.length > 0 && <ScrollView horizontal showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled" accessibilityLabel="Open estimate carts" contentContainerStyle={itemStyles.draftStrip}>
+      <Button variant="navigation" chrome={dark} compact selected title={counterDraftLabel(currentCart)} onPress={() => {}} />
+      {held.map(draft => <Button key={draft.id} variant="navigation" chrome={dark} compact
+        title={counterDraftLabel(draft)} disabled={busy} onPress={() => switchCounterCart(draft)} />)}
+    </ScrollView>;
+  }
 
   async function perform(action: () => Promise<void>, alertTitle?: string) {
     setBusy(true); setError(''); setMessage('');
@@ -278,7 +383,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
           onPress={() => {changeTab('General Items'); setAddingGeneral(true);}} />
       </View>}
       {error !== '' && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
-      {message !== '' && <Text style={s.body} accessibilityLiveRegion="polite">{message}</Text>}
+      {message !== '' && tab !== 'Items' && <Text style={s.body} accessibilityLiveRegion="polite">{message}</Text>}
       {tab === 'General Items' && <GeneralItems api={api} token={token} items={items} initiallyAdding={addingGeneral} addRequest={tabRequest?.add ? tabRequest : undefined}
         disabled={busy} canAdd={!finalized} onQuantity={setGeneralQuantity}
         addAndOpen={item => {changeTab('Estimate'); setGeneralQuantity(item, Number(items.find(row => row.dealer_custom_item === item.id)?.quantity ?? 1));}}
@@ -319,9 +424,11 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
           : <CatalogueGrid label="Catalogue products" items={catalogueItems} render={render} />;
       }} />}
       {tab === 'Estimate' && <>
+        {renderDraftSwitcher()}
         <View style={itemStyles.actions}>
           <Text style={tradeType.section}>Estimate builder · {items.length} items</Text>
           <Button variant="primary" icon="plus" title="+ New Estimate" disabled={busy} onPress={startNewEstimate} />
+          {openCart && <Button variant="tertiary" compact title="Discard Cart" disabled={busy} onPress={discardCounterCart} />}
         </View>
         {!estimateListOnly && <>
         <DocumentHeader stacked={width < 600} kind="ESTIMATE / QUOTATION" number={estimateNumber}
@@ -479,9 +586,15 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
               reference={['EST-' + value.id, value.created_at && istDateTime(value.created_at), value.items.length + ' items'].filter(Boolean).join(' · ')}
               amount={value.totals.total_amount} status={estimateStatus(value.status)}
               onPress={() => {
-                if (!dirty) {restore(value); return;}
-                showAlert('Discard unsaved estimate changes?', '', [{text: 'Cancel', style: 'cancel'},
-                  {text: 'Open estimate', onPress: () => restore(value)}]);
+                if (value.id === saved?.id) {setEstimateListOnly(false); return;}
+                const parked = held.find(draft => draft.saved?.id === value.id);
+                if (parked) {switchCounterCart(parked); return;}
+                if (openCart) {
+                  changedDuringRead.current = true;
+                  setHeld(current => [...current, currentCart]);
+                }
+                setCartId(nextCartId.current++);
+                restore(value);
               }} />)}
         <HistoryPager {...estimates} disabled={busy} />
       </>}
@@ -547,10 +660,13 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
         </ScrollView>
       </KeyboardAvoidingView>
     </Modal>}
-    {(tab === 'Items' || tab === 'General Items') && !!items.length && <StickyBottomBar aboveTabs contrast>
+    {(tab === 'Items' || tab === 'General Items') && (occupied || held.length > 0) && <StickyBottomBar aboveTabs contrast>
+      {renderDraftSwitcher(true)}
+      {tab === 'Items' && !!message && <Text accessibilityLiveRegion="polite" style={[tradeType.meta, {color: trade.onChrome}]}>{message}</Text>}
       <View style={itemStyles.actions}>
         <Text style={[tradeType.price, {color: trade.onChrome, flexShrink: 1}]}>{items.length} in Estimate · Total {inr(totals.total)}</Text>
-        <Button variant="primary" compact icon="next" title="Review Estimate" onPress={() => changeTab('Estimate')} />
+        {tab === 'Items' && openCart && <Button variant="secondary" compact title="+ New" disabled={busy} onPress={holdCurrentCart} />}
+        <Button variant="primary" compact icon="next" title="View Estimate" onPress={() => changeTab('Estimate')} />
       </View>
     </StickyBottomBar>}
     {tab === 'Estimate' && !estimateListOnly && <StickyBottomBar aboveTabs>
@@ -568,7 +684,10 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
         {!finalized && !!items.length && (saved?.status === 'SHARED' && !dirty
           ? <Button variant="primary" title="Convert to Invoice" loading={busy} onPress={convert} />
           : <Button variant="primary" title="Finalize Estimate" loading={busy} onPress={() => perform(async () => {
-            await save('SHARED'); setMessage('Estimate confirmed and ready to convert.');
+            await save('SHARED');
+            if (held.length) finishCounterCart('Estimate confirmed. Next held cart opened.');
+            else if (changedDuringRead.current) finishCounterCart('Estimate confirmed. Ready for the next customer.');
+            else setMessage('Estimate confirmed and ready to convert.');
           })} />)}
       </View>
     </StickyBottomBar>}
@@ -587,6 +706,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
 }
 
 const itemStyles = StyleSheet.create({
+  draftStrip: {gap: 6, paddingVertical: 4},
   netRateInput: {minHeight: 40, width: '100%', paddingHorizontal: 3, borderWidth: 1, borderColor: trade.border, borderRadius: 6, textAlign: 'right', color: trade.ink, fontFamily: font.displayBold, fontSize: 12, fontVariant: ['tabular-nums']},
   rateValue: {...tradeType.meta, fontVariant: ['tabular-nums']},
   estimateContent: {paddingBottom: 18},

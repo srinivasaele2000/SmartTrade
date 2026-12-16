@@ -33,6 +33,7 @@ const documents = load('TradeDocument', base);
 const customerPdf = load('customer-estimate-pdf', {
   './dealer-estimates': estimates, './india': india, './TradeDocument': documents,
 }, '.ts');
+const counters = load('counter-drafts', {'./india': india}, '.ts');
 const product = {product: 42, product_name: 'ZIVA 6A Switch', product_code: '68001',
   hsn_sac_code: '8536', unit_price: '100.0000', quantity: '2'};
 
@@ -44,15 +45,17 @@ function estimateScreen(state, overrides = {}, api = {}) {
     return [state[slot], value => {state[slot] = typeof value === 'function' ? value(state[slot]) : value;}];
   }};
   const {default: Screen} = load('DealerEstimateScreen', {
-    ...base, react, './TradeDocument': documents, './dealer-estimates': estimates, './customer-estimate-pdf': customerPdf,
+    ...base, react, './counter-drafts': counters,
+    './counter-draft-storage': {readCounterDrafts: async () => [], writeCounterDrafts: async () => {}},
+    './TradeDocument': documents, './dealer-estimates': estimates, './customer-estimate-pdf': customerPdf,
     './platform-alert': {showAlert: (title, message) => assert.fail(title + ': ' + message)},
     './DealerWorkerContactsScreen': {onboardingStyles: {}},
     './GeneralItems': {default: () => null},
     'react-native-safe-area-context': {useSafeAreaInsets: () => ({bottom: 0})},
     './useDebouncedSearch': {useDebouncedSearch: () => ({text: '', query: ''})},
     './useHistoryPage': {useHistoryPage: () => ({state: {status: 'ready', data: {results: []}}})},
-    './CatalogueBrowseCards': {CatalogueGrid: ({items, render}) => items.map(render), ProductGridCard: ({children}) => children},
-    './DealerCatalogueBrowser': {default: ({renderItems}) => renderItems([{id: 42, name: 'ZIVA 6A Switch', price_per_unit: '100'}], 'grid')},
+    './CatalogueBrowseCards': {CatalogueGrid: ({items, render}) => items.map(render), ProductGridCard: ({children, name}) => jsx('ProductGridCard', {name, children})},
+    './DealerCatalogueBrowser': {default: ({renderItems}) => renderItems([{id: 42, name: 'ZIVA 6A Switch', price_per_unit: '100'}, {id: 43, name: 'Bell push', price_per_unit: '20'}], 'grid')},
     './HistoryPager': {HistoryPager: () => null}, './StickyBottomBar': {StickyBottomBar: ({children}) => children},
     ...overrides,
   });
@@ -260,4 +263,49 @@ test('Net Rate edits sync the discount, total, finalize payload and customer PDF
   assert.equal(payload.items[0].net_rate_override, '39500');
   assert.match(text(render()), /Net Rate \(₹\) ₹39,500\.00/);
   assert.match(customerPdf.customerPdfHtml(saved, 'EST-1', 'Estimate'), /<td>39500\.00<\/td>[\s\S]*<td>79000\.00<\/td>/);
+});
+
+
+test('hold and switch from Catalog keeps each counter cart and its edits separate', async () => {
+  const render = estimateScreen(['Items'], {
+    './useHistoryPage': {useHistoryPage: () => ({state: {status: 'ready', data: {results: []}}, refresh() {}})},
+  }, {post: async (_path, body) => ({
+    ...body, id: 90, items: [{...product, ...body.items[0]}], totals: {total_amount: '262.50'},
+  })});
+  const find = (key, value) => render().find(node => node.props[key] === value);
+  const button = title => find('title', title);
+  const input = label => find('accessibilityLabel', label);
+  const add = (name, quantity) => {
+    input('Add ' + name + ' to estimate').props.onPress();
+    input('Quantity').props.onChangeText(quantity);
+    button('Add to Estimate').props.onPress();
+  };
+
+  assert.equal(input('Open estimate carts'), undefined);
+  assert.equal(button('+ New'), undefined);
+  add('ZIVA 6A Switch', '3');
+  assert.equal(input('Open estimate carts'), undefined);
+  button('View Estimate').props.onPress();
+  input('Customer name').props.onChangeText('Ramesh Electricals');
+  input('Net Rate (₹) for ZIVA 6A Switch').props.onChangeText('87.50');
+  button('+ Add Items').props.onPress();
+  button('+ New').props.onPress();
+  assert.ok(input('Open estimate carts'));
+  assert.ok(button('Ramesh Electricals · 1'));
+  assert.equal(button('+ New'), undefined);
+  add('Bell push', '2');
+  button('Ramesh Electricals · 1').props.onPress();
+  assert.ok(render().some(node => typeof node.props.title === 'string' && /Draft \d+ · 1 item · ₹40\.00/.test(node.props.title)));
+  assert.ok(input('Add Bell push to estimate'));
+  assert.ok(input('Increase quantity of ZIVA 6A Switch'));
+  button('View Estimate').props.onPress();
+  assert.equal(input('Customer name').props.value, 'Ramesh Electricals');
+  assert.equal(input('Quantity for ZIVA 6A Switch').props.value, '3');
+  assert.equal(input('Net Rate (₹) for ZIVA 6A Switch').props.value, '87.50');
+  assert.equal(input('Discount for ZIVA 6A Switch').props.value, '12.50');
+  assert.match(text(render()), /₹262\.50/);
+  await button('Finalize Estimate').props.onPress();
+  assert.equal(input('Open estimate carts'), undefined);
+  assert.ok(input('Quantity for Bell push'));
+  assert.equal(input('Quantity for Bell push').props.value, '2');
 });
