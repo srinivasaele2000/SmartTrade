@@ -1,6 +1,13 @@
 export type LocalFileCategory = 'company_document' | 'dealer_document' | 'product_image' | 'invoice' | 'catalogue_pdf' | 'estimate' | 'other';
 export type OfflineDocumentCategory = 'catalog' | 'estimate' | 'invoice' | 'other';
 export type OfflineDocumentDetails = {customer?: string; documentNumber?: string};
+export type OfflineEstimatePdf = {
+  accountId: number;
+  estimateId: number;
+  customer: string;
+  uri: string;
+  headers?: Record<string, string>;
+};
 export type LocalFileRecord = {
   id: string;
   category: LocalFileCategory;
@@ -15,6 +22,21 @@ export type LocalFileRecord = {
   createdAt: string;
 };
 export type LocalFileStatus = LocalFileRecord & { exists: boolean };
+
+export function offlineEstimateMetadata({accountId, estimateId, customer}: OfflineEstimatePdf) {
+  const documentNumber = `EST-${estimateId}`;
+  return {
+    category: 'estimate' as const, ownerKey: `account-${accountId}-estimate-${estimateId}`,
+    displayName: documentNumber + '.pdf', mimeType: 'application/pdf',
+    title: `Estimate ${documentNumber}`, documentDetails: {customer, documentNumber},
+    createdAt: new Date().toISOString(),
+  };
+}
+
+export function isOfflineEstimateCopy(record: LocalFileRecord, {accountId, estimateId}: OfflineEstimatePdf) {
+  return (record.category === 'estimate' && record.ownerKey === `account-${accountId}-estimate-${estimateId}`) ||
+    (record.category === 'invoice' && record.ownerKey === `account-${accountId}-invoice-estimate-${estimateId}`);
+}
 
 const categories = new Set<LocalFileCategory>(['company_document', 'dealer_document', 'product_image', 'invoice', 'catalogue_pdf', 'estimate', 'other']);
 export function safeFileName(value: string) {

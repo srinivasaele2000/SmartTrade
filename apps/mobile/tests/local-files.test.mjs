@@ -175,6 +175,20 @@ test('dealer catalogue persists, opens offline after a restart and can be remove
     './api-file-url': {}, './local-file-model': localModel,
   };
   const storage = loadModule('../src/local-files.ts', dependencies);
+  const generated = {accountId: 9, estimateId: 43, customer: 'Counter sale', uri: 'file:///cache/estimate.pdf'};
+  bytes.set(generated.uri, '%PDF-1.4');
+  const firstEstimate = await storage.saveOfflineEstimate(generated);
+  bytes.set(generated.uri, '%PDF-1.4 changed');
+  const newEstimate = await storage.saveOfflineEstimate({...generated, customer: 'Updated customer'});
+  const [estimate] = await storage.offlineDocuments(9);
+  assert.equal((await storage.offlineDocuments(9)).length, 1);
+  assert.equal(estimate.category, 'estimate');
+  assert.equal(estimate.title, 'Estimate EST-43');
+  assert.deepEqual(estimate.documentDetails, {documentNumber: 'EST-43', customer: 'Updated customer'});
+  assert.ok(estimate.createdAt);
+  assert.equal(estimate.uri, newEstimate.uri);
+  assert.equal(bytes.has(firstEstimate.uri), false);
+  await storage.deleteLocalFile(newEstimate);
   const ownerKey = localModel.dealerCatalogueScope(7, 'fixture');
   const saved = await storage.downloadLocalFile('https://example.test/catalogue', {Authorization: 'Bearer verified-dealer'},
     'fixture.pdf', 'catalogue_pdf', ownerKey, 'application/pdf', 'Switches', 'Example Brand');

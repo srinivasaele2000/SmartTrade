@@ -5,6 +5,10 @@ import {amountInWords} from './TradeDocument';
 const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const money = (value: bigint) => value < 0n ? '−' + rupees(-value) : rupees(value);
 
+export function customerEstimatePdfHtml(estimate: Estimate) {
+  return customerPdfHtml(estimate, 'EST-' + estimate.id, 'ESTIMATE / QUOTATION', estimate.created_at);
+}
+
 export function customerPdfHtml(estimate: Estimate, number: string, kind: string, date?: string, supplier?: string, gstin?: string) {
   const totals = estimate.totals;
   const legacyPercent = scaled(estimate.discount_percentage, 2);

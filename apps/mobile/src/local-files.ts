@@ -2,7 +2,8 @@ import {ApiError} from './api';
 import * as FileSystem from 'expo-file-system/legacy';
 import { File } from 'expo-file-system';
 import {resolveApiFileUrl} from './api-file-url';
-import { offlineDocumentRecords, parseLocalFileRecords, recordsFor, safeFileName, type LocalFileCategory, type OfflineDocumentDetails, type LocalFileRecord, type LocalFileStatus } from './local-file-model';
+import {isOfflineEstimateCopy, offlineEstimateMetadata, offlineDocumentRecords, parseLocalFileRecords, recordsFor, safeFileName,
+  type LocalFileCategory, type OfflineDocumentDetails, type OfflineEstimatePdf, type LocalFileRecord, type LocalFileStatus} from './local-file-model';
 
 const root = FileSystem.documentDirectory ? `${FileSystem.documentDirectory}smarttrade-private/` : null;
 const contentRoot = root ? `${root}content/` : null;
@@ -136,6 +137,37 @@ export async function downloadLocalFile(url: string, headers: Record<string, str
   }
   catch (error) { await FileSystem.deleteAsync(uri, { idempotent: true }); throw error; }
 }
+export async function saveOfflineEstimate(pdf: OfflineEstimatePdf) {
+  let destinationUri: string | undefined;
+  try {
+    const paths = await ensureStorage();
+    const metadata = offlineEstimateMetadata(pdf);
+    const uri = destination('estimate', metadata.displayName);
+    destinationUri = uri;
+    const info = await FileSystem.getInfoAsync(pdf.uri);
+    if (!info.exists || info.isDirectory || !info.size) throw new Error('The generated PDF is empty.');
+    await availableFor(info.size);
+    await copyIntoPrivateStorage(pdf.uri, uri);
+    const record = {...metadata, id: uri.slice(paths.contentRoot.length), uri, size: info.size};
+    await serialized(async () => {
+      const records = await readAll();
+      const replaced = records.filter(file => isOfflineEstimateCopy(file, pdf));
+      await writeAll([...records.filter(file => !isOfflineEstimateCopy(file, pdf)), record]);
+      await Promise.all(replaced.filter(file => file.uri.startsWith(paths.contentRoot) &&
+        /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$/.test(file.uri.slice(paths.contentRoot.length))).map(file =>
+        FileSystem.deleteAsync(file.uri, {idempotent: true}).catch(() => {})));
+    });
+    return record;
+  } catch (error) {
+    if (destinationUri) await FileSystem.deleteAsync(destinationUri, {idempotent: true}).catch(() => {});
+    throw error;
+  } finally {
+    if (FileSystem.cacheDirectory && pdf.uri.startsWith(FileSystem.cacheDirectory)) {
+      await FileSystem.deleteAsync(pdf.uri, {idempotent: true}).catch(() => {});
+    }
+  }
+}
+
 export async function deleteLocalFile(record: LocalFileRecord) {
   const paths = configured();
   if (!record.uri.startsWith(paths.contentRoot)) throw new Error('Refusing to delete a file outside SmartTrade private storage.');

@@ -18,11 +18,11 @@ import {type ApiClient} from './api';
 import {inr, istDateTime, indianMobileDigits, displayIndianMobile} from './india';
 import {useHistoryPage} from './useHistoryPage';
 import {HistoryPager} from './HistoryPager';
-import {downloadLocalFile} from './local-files';
+import {downloadLocalFile, saveOfflineEstimate} from './local-files';
 import {openLocalPdf} from './open-local-pdf';
 import {clampedItemDiscount, rounded, rupees, scaled, estimateLineKey, estimateNetRate, estimatePage, estimateTotals, generalItemPrice, validItemDiscount, withNetRate, netRatePattern, type Bill, type CatalogueItem, type Estimate, type EstimateLine, type GeneralItem} from './dealer-estimates';
 import GeneralItems from './GeneralItems';
-import {customerPdfHtml} from './customer-estimate-pdf';
+import {customerEstimatePdfHtml, customerPdfHtml} from './customer-estimate-pdf';
 import {font, trade, tradeType} from './trade-theme';
 import DealerCatalogueBrowser from './DealerCatalogueBrowser';
 import EstimateCataloguePicker from './EstimateCataloguePicker';
@@ -55,11 +55,12 @@ function documentLines(items: EstimateLine[], amounts: string[], rate: string) {
   }));
 }
 
-export default function DealerEstimateScreen({api, token, accountId, initialTab = 'Items', active = true, desktop = false, tabRequest, onWorkspaceChange, searchRequest, onSearchHandled}: {
+export default function DealerEstimateScreen({api, token, accountId, initialTab = 'Items', active = true, desktop = false, tabRequest, onWorkspaceChange, searchRequest, onSearchHandled, onOfflineFilesChanged}: {
   api: ApiClient; token: string; accountId: number; initialTab?: DealerTab; active?: boolean; desktop?: boolean;
   tabRequest?: {tab: DealerTab; add?: boolean};
   onWorkspaceChange?: (value: {tab: DealerTab; count: number}) => void;
   searchRequest?: {text: string}; onSearchHandled?: () => void;
+  onOfflineFilesChanged?: () => void;
 }) {
   const {width} = useWindowDimensions();
   const compact = width < 700;
@@ -81,6 +82,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   const estimateScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const quantityInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
+  const [savingEstimate, setSavingEstimate] = useState(false);
   const loadBills = useCallback((page: number, signal: AbortSignal) => estimatePage<Bill>(api, billsPath, page, token, signal), [api, token]);
   const loadEstimates = useCallback((page: number, signal: AbortSignal) => estimatePage<Estimate>(api, estimatesPath, page, token, signal), [api, token]);
   const [held, setHeld] = useState<CounterDraft[]>([]);
@@ -343,27 +345,33 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
     return result;
   }
 
-  function savePdf(path: string, name: string, scope: string, category: 'estimate' | 'invoice', customer: string, documentNumber: string) {
-    return api.withSession(token, access => downloadLocalFile(api.base + path, {Authorization: 'Bearer ' + access},
-      name + '.pdf', category, `account-${accountId}-${category}-${scope}`, 'application/pdf',
-      undefined, undefined, {customer, documentNumber}));
+  async function cacheEstimatePdf(estimate: Estimate) {
+    const metadata = {accountId, estimateId: estimate.id, customer: estimate.customer_name};
+    const file = Platform.OS === 'web'
+      ? await api.withSession(token, access => saveOfflineEstimate({...metadata,
+        uri: api.base + estimatesPath + estimate.id + '/pdf/', headers: {Authorization: 'Bearer ' + access}}))
+      : await saveOfflineEstimate({...metadata, uri: (await Print.printToFileAsync({
+        html: customerEstimatePdfHtml(estimate), width: 595, height: 842,
+      })).uri});
+    onOfflineFilesChanged?.();
+    return file;
   }
 
   async function estimatePdf() {
     const estimate = saved && !dirty ? saved : await save('DRAFT');
-    return savePdf(estimatesPath + estimate.id + '/pdf/', 'Estimate-' + estimate.id + '-' + Date.now(),
-      String(estimate.id), 'estimate', estimate.customer_name, 'EST-' + estimate.id);
+    return cacheEstimatePdf(estimate);
   }
 
   function billPdf(bill: Bill) {
-    return savePdf(billsPath + bill.id + '/pdf/', bill.bill_number, 'dealer-bill-' + bill.id,
-      'invoice', bill.snapshot.customer_name, bill.bill_number);
+    return api.withSession(token, access => downloadLocalFile(api.base + billsPath + bill.id + '/pdf/',
+      {Authorization: 'Bearer ' + access}, bill.bill_number + '.pdf', 'invoice',
+      `account-${accountId}-invoice-dealer-bill-${bill.id}`, 'application/pdf',
+      undefined, undefined, {customer: bill.snapshot.customer_name, documentNumber: bill.bill_number}));
   }
 
   async function shareCustomerPdf(estimate: Estimate, bill?: Bill) {
-    const html = customerPdfHtml(estimate, bill?.bill_number ?? 'EST-' + estimate.id,
-      bill ? 'INVOICE' : 'ESTIMATE / QUOTATION', bill?.issued_at ?? estimate.created_at,
-      bill?.snapshot.dealer_name, bill?.snapshot.dealer_gstin);
+    const html = bill ? customerPdfHtml(estimate, bill.bill_number, 'INVOICE', bill.issued_at,
+      bill.snapshot.dealer_name, bill.snapshot.dealer_gstin) : customerEstimatePdfHtml(estimate);
     if (Platform.OS === 'web') return printBrowserHtml(html);
     if (!await Sharing.isAvailableAsync()) {
       await Print.printAsync({html});
@@ -417,7 +425,8 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
           onPress={() => {changeTab('General Items'); setAddingGeneral(true);}} />
       </View>}
       {error !== '' && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
-      {message !== '' && tab !== 'Items' && <Text style={s.body} accessibilityLiveRegion="polite">{message}</Text>}
+      {message !== '' && tab !== 'Items' && (tab !== 'Estimate' || estimateListOnly) &&
+        <Text style={s.body} accessibilityLiveRegion="polite">{message}</Text>}
       {tab === 'General Items' && <GeneralItems api={api} token={token} items={items} initiallyAdding={addingGeneral} addRequest={tabRequest?.add ? tabRequest : undefined}
         screenScroll={estimateScroll}
         disabled={busy} canAdd={!finalized} onQuantity={setGeneralQuantity}
@@ -711,6 +720,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
       </View>
     </StickyBottomBar>}
     {tab === 'Estimate' && !estimateListOnly && <StickyBottomBar aboveTabs>
+      {!!message && <Text style={tradeType.meta} accessibilityLiveRegion="polite">{message}</Text>}
       <View style={itemStyles.footerTotal}>
         <Text style={tradeType.row}>Grand Total</Text><Text style={tradeType.price}>{inr(estimateAmounts.total_amount)}</Text>
       </View>
@@ -722,14 +732,21 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
         {saved && !dirty && !editable
           ? <Button variant="secondary" title="Back to List" disabled={busy} onPress={() => setEstimateListOnly(true)} />
           : <Button variant="secondary" title="+ Add Items" disabled={busy} onPress={() => changeTab('Items')} />}
-        {!finalized && !!items.length && (saved?.status === 'SHARED' && !dirty
+        {!finalized && !!items.length && (saved?.status === 'SHARED' && !dirty && !savingEstimate
           ? <Button variant="primary" title="Convert to Invoice" loading={busy} onPress={convert} />
-          : <Button variant="primary" title="Finalize Estimate" loading={busy} onPress={() => perform(async () => {
-            await save('SHARED');
-            if (held.length) finishCounterCart('Estimate confirmed. Next held cart opened.');
-            else if (changedDuringRead.current) finishCounterCart('Estimate confirmed. Ready for the next customer.');
-            else setMessage('Estimate confirmed and ready to convert.');
-          })} />)}
+          : <Button variant="primary" title={savingEstimate ? 'Saving Estimate…' : 'Save Estimate'} loading={savingEstimate} disabled={busy}
+            onPress={() => perform(async () => {
+              setSavingEstimate(true);
+              try {
+                const estimate = await save('SHARED');
+                let notice = 'Estimate saved. PDF available in Offline Docs.';
+                try {await cacheEstimatePdf(estimate);}
+                catch {notice = 'Estimate saved. Could not save the offline PDF. Open this estimate and use Download PDF to retry.';}
+                if (held.length) finishCounterCart(notice + ' Next held cart opened.');
+                else if (changedDuringRead.current) finishCounterCart(notice + ' Ready for the next customer.');
+                else setMessage(notice);
+              } finally {setSavingEstimate(false);}
+            })} />)}
       </View>
     </StickyBottomBar>}
     {tab === 'Bills' && selectedBill && <StickyBottomBar aboveTabs><View style={itemStyles.actions}>

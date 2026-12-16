@@ -149,6 +149,54 @@ test('the catalogue picker adds to the blank estimate, preserves edited net rate
   assert.ok(button('+ Add General Item'));
 });
 
+test('Save Estimate finalizes and stores a customer PDF in Offline Docs without opening Share', async () => {
+  const actions = [];
+  const invoiceLine = {...product, net_rate_override: '90', net_unit_rate: '90.0000'};
+  const render = estimateScreen(['Estimate', false, [invoiceLine], 'Ramesh Electricals'], {
+    'react-native': new Proxy({Platform: {OS: 'android'}}, {get: (value, key) => value[key] ?? native[key]}),
+    './useHistoryPage': {useHistoryPage: () => ({state: {status: 'ready', data: {results: []}}, refresh() {}})},
+    'expo-print': {async printToFileAsync({html}) {
+      actions.push('generate');
+      assert.match(html, /EST-42/);
+      assert.match(html, /Ramesh Electricals/);
+      assert.match(html, /<td>90\.00<\/td>/);
+      assert.doesNotMatch(html, /Discount/);
+      return {uri: 'file:///cache/estimate.pdf'};
+    }},
+    './local-files': {async saveOfflineEstimate(pdf) {
+      actions.push('cache');
+      assert.deepEqual(pdf, {accountId: 1, estimateId: 42, customer: 'Ramesh Electricals', uri: 'file:///cache/estimate.pdf'});
+    }},
+  }, {async post(_path, body) {
+    actions.push('finalize');
+    assert.equal(body.status, 'SHARED');
+    assert.equal(body.items[0].net_rate_override, '90');
+    return {...body, id: 42, items: [invoiceLine], totals: {total_amount: '180.00', taxable_amount: '180.00'}};
+  }});
+  const view = render();
+  assert.ok(!view.some(node => node.props.title === 'Finalize Estimate'));
+  await view.find(node => node.props.title === 'Save Estimate').props.onPress();
+  assert.deepEqual(actions, ['finalize', 'generate', 'cache']);
+  assert.match(text(render()), /PDF available in Offline Docs/);
+});
+
+test('web saves from the authenticated PDF endpoint and keeps the estimate when offline storage fails', async () => {
+  const estimate = {id: 9, status: 'SHARED', items: [product], customer_name: 'Counter sale', customer_mobile: '',
+    discount_percentage: '0', gst_rate_percentage: '0', gst_type: 'CGST_SGST', totals: {total_amount: '200.00'}};
+  const render = estimateScreen(['Estimate', false, [product]], {
+    'react-native': new Proxy({Platform: {OS: 'web'}}, {get: (value, key) => value[key] ?? native[key]}),
+    './useHistoryPage': {useHistoryPage: () => ({state: {status: 'ready', data: {results: []}}, refresh() {}})},
+    './local-files': {async saveOfflineEstimate(pdf) {
+      assert.deepEqual(pdf, {accountId: 1, estimateId: 9, customer: 'Counter sale',
+        uri: '/api/v1/dealers/estimates/9/pdf/', headers: {Authorization: 'Bearer current-token'}});
+      throw new Error('Storage is full');
+    }},
+  }, {base: '/api/v1', post: async () => estimate, withSession: (_token, action) => action('current-token')});
+  await render().find(node => node.props.title === 'Save Estimate').props.onPress();
+  assert.match(text(render()), /Estimate saved\. Could not save the offline PDF/);
+  assert.ok(render().some(node => node.props.title === 'Convert to Invoice'));
+});
+
 test('the autofocus picker queries the dealer catalogue and renders add and quantity controls', async () => {
   let query = '';
   let pending = false;
@@ -318,7 +366,7 @@ test('sticky Share PDF action generates and shares a native customer PDF', async
   assert.equal(share.props.disabled, false);
   await share.props.onPress();
   assert.deepEqual(shared, [['file:///estimate.pdf', {mimeType: 'application/pdf', UTI: 'com.adobe.pdf'}]]);
-  await flatten(render().find(node => node.type === 'Footer')).find(node => node.props.title === 'Finalize Estimate').props.onPress();
+  await flatten(render().find(node => node.type === 'Footer')).find(node => node.props.title === 'Save Estimate').props.onPress();
   assert.deepEqual(statuses, ['DRAFT', 'SHARED']);
 });
 
@@ -390,7 +438,7 @@ test('Net Rate edits sync the discount, total, finalize payload and customer PDF
   input('Net Rate (₹)').props.onChangeText('39500');
   assert.equal(input('Discount').props.value, '0.00');
   assert.match(text(render()), /₹79,000\.00/);
-  await render().find(node => node.props.title === 'Finalize Estimate').props.onPress();
+  await render().find(node => node.props.title === 'Save Estimate').props.onPress();
   assert.equal(payload.status, 'SHARED');
   assert.equal(payload.items[0].net_rate_override, '39500');
   assert.match(text(render()), /Net Rate \(₹\) ₹39,500\.00/);
@@ -436,7 +484,7 @@ test('hold and switch from Catalog keeps each counter cart and its edits separat
   assert.equal(input('Net Rate (₹) for ZIVA 6A Switch').props.value, '87.50');
   assert.equal(input('Discount for ZIVA 6A Switch').props.value, '12.50');
   assert.match(text(render()), /₹262\.50/);
-  await button('Finalize Estimate').props.onPress();
+  await button('Save Estimate').props.onPress();
   assert.equal(input('Open estimate carts'), undefined);
   assert.ok(input('Quantity for Bell push'));
   assert.equal(input('Quantity for Bell push').props.value, '2');

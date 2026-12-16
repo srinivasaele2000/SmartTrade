@@ -1,6 +1,7 @@
 import {ApiError} from './api';
 import {resolveApiFileUrl} from './api-file-url';
-import {offlineDocumentRecords, recordsFor, type LocalFileCategory, type OfflineDocumentDetails, type LocalFileRecord} from './local-file-model';
+import {isOfflineEstimateCopy, offlineEstimateMetadata, offlineDocumentRecords, recordsFor,
+  type LocalFileCategory, type OfflineDocumentDetails, type OfflineEstimatePdf, type LocalFileRecord} from './local-file-model';
 
 type StoredFile = {record: LocalFileRecord; blob: Blob};
 const prefix = 'smarttrade-file:';
@@ -112,6 +113,25 @@ export async function downloadLocalFile(url: string, headers: Record<string, str
   const blob = await response.blob();
   if (!blob.size || blob.type.split(';')[0] !== mimeType) throw new Error('The requested document could not be downloaded.');
   return saveFile(blob, name, category, ownerKey, mimeType, title, brand, documentDetails);
+}
+
+export async function saveOfflineEstimate(pdf: OfflineEstimatePdf) {
+  const response = await fetch(pdf.uri, {headers: pdf.headers, redirect: 'error'});
+  if (!response.ok) throw new ApiError(`File download failed (${response.status}).`, response.status);
+  const blob = await response.blob();
+  if (!blob.size || blob.type.split(';')[0] !== 'application/pdf') throw new Error('The requested estimate PDF is unavailable.');
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+  const record = {...offlineEstimateMetadata(pdf), id, uri: prefix + id, size: blob.size};
+  await write(store => {
+    const request = store.openCursor();
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (!cursor) {store.add({record, blob}); return;}
+      if (isOfflineEstimateCopy((cursor.value as StoredFile).record, pdf)) cursor.delete();
+      cursor.continue();
+    };
+  });
+  return record;
 }
 
 export async function deleteLocalFile(record: LocalFileRecord) {
