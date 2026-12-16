@@ -25,6 +25,7 @@ import GeneralItems from './GeneralItems';
 import {customerPdfHtml} from './customer-estimate-pdf';
 import {font, trade, tradeType} from './trade-theme';
 import DealerCatalogueBrowser from './DealerCatalogueBrowser';
+import EstimateCataloguePicker from './EstimateCataloguePicker';
 
 const estimatesPath = '/dealers/estimates/';
 const billsPath = '/dealers/bills/';
@@ -74,6 +75,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   const [dirty, setDirty] = useState(false);
   const [pending, setPending] = useState<CatalogueItem>();
   const [quantity, setQuantity] = useState('');
+  const [cataloguePicker, setCataloguePicker] = useState<'open' | 'changed'>();
   const catalogueScrollHandler = useRef<((event: NativeSyntheticEvent<NativeScrollEvent>) => void) | null>(null);
   const estimateScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const quantityInput = useRef<ComponentRef<typeof TextInput>>(null);
@@ -136,7 +138,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
     setItems(draft.items); setCustomer(draft.customer); setMobile(draft.mobile);
     setDiscount(draft.discount); setRate(draft.rate); setMode(draft.mode);
     setSaved(draft.saved); setDirty(draft.dirty);
-    setPending(undefined); setEstimateListOnly(false); setError(''); setMessage('');
+    setPending(undefined); setCataloguePicker(undefined); setEstimateListOnly(false); setError(''); setMessage('');
   }
 
   function freshCounterCart() {
@@ -213,6 +215,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
 
   function changeTab(value: DealerTab) {
     setAddingGeneral(false);
+    setCataloguePicker(undefined);
     setTab(value); setError(''); setMessage(''); setPending(undefined); setSelectedBill(undefined); setEstimateListOnly(false);
   }
 
@@ -250,6 +253,31 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
       : [...current, line]);
     setDirty(true);
     setPending(undefined);
+  }
+
+  function adjustPickerItem(item: CatalogueItem, delta: 1 | -1) {
+    if (!cataloguePicker || busy || finalized) return;
+    const existing = items.find(line => line.product === item.id);
+    if (!existing && (delta < 0 || items.length >= 100)) return;
+    setItems(current => {
+      const line = current.find(row => row.product === item.id);
+      const quantity = String(Math.max(0, Math.round((Number(line?.quantity ?? 0) + delta) * 1000) / 1000));
+      if (!quantityPattern.test(quantity)) return current;
+      if (quantity === '0') return current.filter(row => row.product !== item.id);
+      if (line) return current.map(row => row === line ? {...row, quantity} : row);
+      if (current.length >= 100) return current;
+      return [...current, {product: item.id, product_name: item.name, product_code: item.product_code,
+        hsn_sac_code: item.hsn_sac_code, unit_price: item.price_per_unit, quantity}];
+    });
+    setCataloguePicker('changed');
+    setDirty(true);
+  }
+
+  function closeCataloguePicker() {
+    setCataloguePicker(undefined);
+    if (cataloguePicker === 'changed' && (items.length || customer.trim() || mobile)) {
+      return perform(async () => {await save('DRAFT'); setMessage('Draft saved.');});
+    }
   }
 
   function restore(estimate: Estimate) {
@@ -451,8 +479,12 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
             {Platform.OS !== 'web' && <Button variant="secondary" icon="account" title="Pick Contact" disabled={busy} onPress={pickCustomerContact} />}
           </View>}
         </DocumentHeader>
-        {!finalized && <Button variant="secondary" title="+ Add General Item" disabled={busy}
-          onPress={() => {changeTab('General Items'); setAddingGeneral(true);}} />}
+        {!finalized && <View style={[itemStyles.addItems, width >= 480 && itemStyles.addItemsWide]}>
+          <View style={width >= 480 && itemStyles.addItemAction}><Button variant="secondary" title="+ Add Catalogue Item"
+            disabled={busy} onPress={() => {setError(''); setMessage(''); setCataloguePicker('open');}} /></View>
+          <View style={width >= 480 && itemStyles.addItemAction}><Button variant="secondary" title="+ Add General Item" disabled={busy}
+            onPress={() => {changeTab('General Items'); setAddingGeneral(true);}} /></View>
+        </View>}
         {!items.length && <Text style={{color: trade.ink}}>Choose catalogue items or General Items to start an estimate.</Text>}
         {!!items.length && <>
           <DocumentTable lines={documentLines(items, items.map((line, index) => saved && !dirty ? line.line_total ?? totals.lines[index] : totals.lines[index]), rate)}
@@ -641,6 +673,8 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
         <HistoryPager {...bills} disabled={busy} />
       </>)}
     </ScrollView>
+    {active && tab === 'Estimate' && cataloguePicker && <EstimateCataloguePicker api={api} token={token} items={items}
+      onAdjust={adjustPickerItem} onClose={closeCataloguePicker} />}
     {active && pending && <Modal visible transparent animationType="slide" onRequestClose={() => setPending(undefined)}
       onShow={() => {requestAnimationFrame(() => quantityInput.current?.focus());}}>
       <KeyboardAvoidingView style={itemStyles.modalBackdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -706,6 +740,9 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
 }
 
 const itemStyles = StyleSheet.create({
+  addItems: {gap: 8},
+  addItemsWide: {flexDirection: 'row'},
+  addItemAction: {flex: 1},
   draftStrip: {gap: 6, paddingVertical: 4},
   netRateInput: {minHeight: 40, width: '100%', paddingHorizontal: 3, borderWidth: 1, borderColor: trade.border, borderRadius: 6, textAlign: 'right', color: trade.ink, fontFamily: font.displayBold, fontSize: 12, fontVariant: ['tabular-nums']},
   rateValue: {...tradeType.meta, fontVariant: ['tabular-nums']},

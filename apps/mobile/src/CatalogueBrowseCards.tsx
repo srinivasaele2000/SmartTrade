@@ -61,14 +61,14 @@ export function ProductGridCard({name, brand, code, hsn, pack, price, apiBase, i
   </View>;
 }
 
-export function ProductBillingRow({name, brand, code, hsn, price, apiBase, image, children}: Omit<Parameters<typeof ProductGridCard>[0], 'inStock'>) {
+export function ProductBillingRow({name, brand, code, hsn, price, apiBase, image, children, brandBadge}: Omit<Parameters<typeof ProductGridCard>[0], 'inStock'> & {brandBadge?: boolean}) {
   return <View style={styles.billingRow}>
     <View style={styles.billingIdentity}>
       <View style={styles.billingThumbnail}><CatalogueImage apiBase={apiBase} reference={image} name={name} gridBrand={brand} /></View>
       <View style={styles.billingDetails}>
         <Text accessibilityRole="header" numberOfLines={2} style={styles.billingName}>{name}</Text>
         <Text style={styles.meta}>{['Code ' + code, hsn && 'HSN ' + hsn].filter(Boolean).join(' · ')}</Text>
-        <Text numberOfLines={1} style={styles.brand}>{brand}</Text>
+        <Text numberOfLines={1} style={[styles.brand, brandBadge && styles.billingBrandBadge]}>{brand}</Text>
       </View>
     </View>
     <View style={styles.billingActions}><Text style={styles.price}>{price}</Text>{children}</View>
@@ -114,6 +114,8 @@ const styles = StyleSheet.create({
     borderRadius: 12, backgroundColor: trade.successTint, color: trade.success, fontSize: 10},
   details: {flex: 1, minWidth: 0, paddingTop: 9, gap: 4},
   brand: {fontFamily: font.bold, color: trade.accent, textTransform: 'uppercase', letterSpacing: 1, fontSize: 10, },
+  billingBrandBadge: {alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: trade.accentTint, borderRadius: 999,
+    paddingHorizontal: 6, paddingVertical: 2},
   productName: {fontFamily: font.displayBold, letterSpacing: -0.2, minHeight: 36, lineHeight: 18, fontSize: 13, color: trade.ink},
   code: {fontFamily: font.medium, alignSelf: 'flex-start', maxWidth: '100%', backgroundColor: trade.input, color: trade.secondary,
     borderRadius: 5, paddingHorizontal: 5, paddingVertical: 2, fontSize: 11, fontVariant: ['tabular-nums']},

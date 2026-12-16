@@ -36,6 +36,8 @@ const customerPdf = load('customer-estimate-pdf', {
 const counters = load('counter-drafts', {'./india': india}, '.ts');
 const product = {product: 42, product_name: 'ZIVA 6A Switch', product_code: '68001',
   hsn_sac_code: '8536', unit_price: '100.0000', quantity: '2'};
+const catalogueSwitch = {id: 42, name: product.product_name, product_code: product.product_code,
+  hsn_sac_code: product.hsn_sac_code, brand_name: 'Anchor', price_per_unit: '100', image_url: null};
 
 function estimateScreen(state, overrides = {}, api = {}) {
   let index = 0;
@@ -61,6 +63,82 @@ function estimateScreen(state, overrides = {}, api = {}) {
   });
   return () => {index = 0; return flatten(Screen({api, token: '', accountId: 1}));};
 }
+
+test('the catalogue picker adds to the blank estimate, preserves edited net rate, and saves on Done', async () => {
+  const posts = [];
+  const render = estimateScreen(['Estimate', false, []], {
+    './EstimateCataloguePicker': {default: props => jsx('CataloguePicker', props)},
+    './useHistoryPage': {useHistoryPage: () => ({state: {status: 'ready', data: {results: []}}, refresh() {}})},
+  }, {async post(path, body) {
+    posts.push({path, body});
+    return {...body, id: 1, items: [{...product, ...body.items[0]}], totals: {total_amount: '180.00'}};
+  }});
+  const button = title => render().find(node => node.type === 'Button' && node.props.title === title);
+  const picker = () => render().find(node => node.type === 'CataloguePicker').props;
+  const netRate = () => render().find(node => node.props.accessibilityLabel === 'Net Rate (₹) for ZIVA 6A Switch').props;
+  assert.ok(button('+ Add General Item'));
+  button('+ Add Catalogue Item').props.onPress();
+  picker().onAdjust(catalogueSwitch, 1);
+  assert.equal(picker().items[0].quantity, '1');
+  assert.equal(picker().items[0].unit_price, '100');
+  assert.equal(Number(netRate().value), 100);
+  netRate().onChangeText('90');
+  picker().onAdjust(catalogueSwitch, 1);
+  assert.match(text(render()), /Grand Total ₹180\.00/);
+  await picker().onClose();
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].body.status, 'DRAFT');
+  assert.equal(posts[0].body.items[0].product, 42);
+  assert.equal(posts[0].body.items[0].quantity, '2');
+  assert.equal(Number(posts[0].body.items[0].net_rate_override), 90);
+  assert.ok(button('+ Add Catalogue Item'));
+  assert.ok(button('+ Add General Item'));
+});
+
+test('the autofocus picker queries the dealer catalogue and renders add and quantity controls', async () => {
+  let query = '';
+  let pending = false;
+  let loadPage;
+  let enabled;
+  let results = [];
+  const {default: Picker} = load('EstimateCataloguePicker', {
+    ...base, react: {useRef: () => ({}), useCallback: callback => callback},
+    './dealer-estimates': estimates, './catalogue-pages': {catalogueBatchSize: 50},
+    './CatalogueBrowseCards': {ProductBillingRow: props => jsx('BillingRow', props)},
+    './CatalogueListFooter': {CatalogueListFooter: () => null},
+    './useDebouncedSearch': {useDebouncedSearch: () => ({text: query, query, pending, change: value => {query = value;}})},
+    './useCataloguePages': {useCataloguePages(loader, active) {
+      loadPage = loader;
+      enabled = active;
+      return {state: {status: 'ready', data: {results}}};
+    }},
+  });
+  const requests = [];
+  const api = {get: async (path, signal, token) => {
+    requests.push({path, signal, token});
+    return {count: 1, results: [catalogueSwitch]};
+  }};
+  const adjustments = [];
+  const render = (items = []) => flatten(Picker({api, token: 'dealer', items, onAdjust: (...args) => adjustments.push(args)}));
+  const search = render().find(node => node.props.accessibilityLabel === 'Search catalogue items');
+  assert.equal(search.props.autoFocus, true);
+  const {signal} = new AbortController();
+  await loadPage(1, signal);
+  assert.match(requests[0].path, /search=&page=1$/);
+  search.props.onChangeText('Anchor 68001');
+  pending = true;
+  render();
+  assert.equal(enabled, false);
+  pending = false;
+  render();
+  ({results} = await loadPage(1, signal));
+  assert.deepEqual(requests[1], {path: '/catalogue/items/?scope=dealer_priced&page_size=50&search=Anchor+68001&page=1', signal, token: 'dealer'});
+  const nodes = render();
+  assert.equal(nodes.find(node => node.type === 'BillingRow').props.price, '₹100.00');
+  nodes.find(node => node.props.accessibilityLabel === 'Add ZIVA 6A Switch to estimate').props.onPress();
+  assert.deepEqual(adjustments, [[catalogueSwitch, 1]]);
+  assert.ok(render([product]).some(node => node.props.accessibilityLabel === 'Increase quantity of ZIVA 6A Switch'));
+});
 
 test('estimate builder renders a tax grid and recalculates when draft quantity and item discount change', () => {
   const wide = new Proxy({useWindowDimensions: () => ({width: 700})}, {get: (value, key) => value[key] ?? native[key]});
