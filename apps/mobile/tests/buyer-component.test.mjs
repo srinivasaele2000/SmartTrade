@@ -39,7 +39,7 @@ function moduleWith(states, account = null, screen, scheme = 'light', flags = fe
   native.Platform = { OS: 'android' };
   native.StatusBar = () => null;
   native.BackHandler = { addEventListener: () => ({ remove() {} }) };
-  native.useWindowDimensions = () => ({width: 390});
+  native.useWindowDimensions = () => ({width: navigation.width ?? 390});
   native.useColorScheme = () => scheme;
   const identity = {exports: {}};
   const icons = Object.fromEntries(['Briefcase','Building2','Search','ShieldCheck','ShoppingBag','Store','Wrench','ArrowRight','BrandMark'].map(name => [
@@ -48,7 +48,7 @@ function moduleWith(states, account = null, screen, scheme = 'light', flags = fe
   new Function('require', 'module', 'exports', identityCompiled)(name => ({
     'react-native': native, 'react/jsx-runtime': jsx, './icons': icons, './src/icons': icons,
   })[name], identity, identity.exports);
-  const button = buttonModule(React, native, jsx);
+  const button = buttonModule(React, native, jsx, name => React.createElement('span', {'data-button-icon': name}));
   const catalogueMedia = {CatalogueImage: ({reference, gridBrand}) => gridBrand ? React.createElement('span', {'data-image': reference, 'data-brand': gridBrand}) : null, CataloguePdf: () => null};
   const cards = {exports: {}};
   new Function('require', 'module', 'exports', browseCardsCompiled)(name => ({
@@ -94,6 +94,7 @@ function moduleWith(states, account = null, screen, scheme = 'light', flags = fe
     './src/workforce-profile': workforce,
     './src/EnquiryWorkspace': { default: () => React.createElement('div', {}, 'Enquiry workspace fixture') },
     './src/OrderWorkspace': { default: () => React.createElement('div', {}, 'Order workspace fixture') },
+    './src/DealerCalculatorScreen': {default: () => React.createElement('div', {}, 'Calculator screen fixture')},
     './src/DealerVaultScreen': { default: () => null },
     './src/local-files': { offlineDocuments: async () => [] },
     './src/OfflineDocumentsScreen': { default: () => null },
@@ -252,4 +253,14 @@ test('dealer comparison distinguishes an eligible empty search from unavailable 
   assert.match(html, /No location matches/);
   assert.match(html, /No eligible listings match these filters/);
   assert.match(html, /does not confirm that the product is out of stock everywhere/);
+});
+test('dealer navigation puts Calculator immediately after Estimate on phone and desktop', () => {
+  for (const width of [360, 1024]) {
+    const account = {id: 1, account_type: 'BUSINESS', access_state: 'ACTIVE', dealer_contacts_complete: true};
+    const navigation = {width};
+    const {default: App} = moduleWith([ready(page([])), ready(page([])), ready(page([]))],
+      account, undefined, 'light', featureFlags, navigation);
+    const html = renderToStaticMarkup(React.createElement(App));
+    assert.match(html, /aria-label="Estimate"[^>]*>[^]*?data-button-icon="Quote"[^]*?<\/button><button[^>]*aria-label="Calculator"[^]*?data-button-icon="Calculator"[^]*?<\/button><button[^>]*aria-label="Invoices"/);
+  }
 });

@@ -1,11 +1,11 @@
 import {useRef, useState} from 'react';
 import {ActivityIndicator, Pressable, StyleSheet, Text, View} from 'react-native';
-import {ArrowLeft, ArrowRight, BagFilled, Calculator, Check, CloudOffline, FileText, Grid, GridFilled, UserFilled, List, Layers, Messages, Minus, Receipt, Download, Edit3, Eye, FilePlus2, LogOut, Plus, RefreshCw, Save, Search, Send, ShoppingBag, Trash2, User, X, type TradeIcon} from './icons';
+import {ArrowLeft, ArrowRight, BagFilled, Calculator, Quote, Check, CloudOffline, FileText, Grid, GridFilled, UserFilled, List, Layers, Messages, Minus, Receipt, Download, Edit3, Eye, FilePlus2, LogOut, Plus, RefreshCw, Save, Search, Send, ShoppingBag, Trash2, User, X, type TradeIcon} from './icons';
 import {font, typography, trade} from './trade-theme';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tertiary' | 'destructive' | 'navigation';
-export type ButtonIcon = 'back' | 'next' | 'check' | 'download' | 'edit' | 'view' | 'file' | 'logout' | 'plus' | 'refresh' | 'save' | 'search' | 'send' | 'delete' | 'close' | 'browse' | 'account' | 'grid' | 'layers' | 'calculator' | 'receipt' | 'messages' | 'minus' | 'list' | 'catalogues' | 'offline-docs';
-const icons: Record<ButtonIcon, TradeIcon> = {back:ArrowLeft,next:ArrowRight,check:Check,download:Download,edit:Edit3,view:Eye,file:FilePlus2,logout:LogOut,plus:Plus,refresh:RefreshCw,save:Save,search:Search,send:Send,delete:Trash2,close:X,browse:ShoppingBag,account:User,grid:Grid,layers:Layers,calculator:Calculator,receipt:Receipt,messages:Messages,minus:Minus,list:List,catalogues:FileText,'offline-docs':CloudOffline};
+export type ButtonIcon = 'back' | 'next' | 'check' | 'download' | 'edit' | 'view' | 'file' | 'logout' | 'plus' | 'refresh' | 'save' | 'search' | 'send' | 'delete' | 'close' | 'browse' | 'account' | 'grid' | 'layers' | 'calculator' | 'estimate' | 'receipt' | 'messages' | 'minus' | 'list' | 'catalogues' | 'offline-docs';
+const icons: Record<ButtonIcon, TradeIcon> = {back:ArrowLeft,next:ArrowRight,check:Check,download:Download,edit:Edit3,view:Eye,file:FilePlus2,logout:LogOut,plus:Plus,refresh:RefreshCw,save:Save,search:Search,send:Send,delete:Trash2,close:X,browse:ShoppingBag,account:User,grid:Grid,layers:Layers,calculator:Calculator,estimate:Quote,receipt:Receipt,messages:Messages,minus:Minus,list:List,catalogues:FileText,'offline-docs':CloudOffline};
 export const buttonPalette = {
   primary: {backgroundColor:trade.accent, borderColor:trade.accent, color:trade.onChrome},
   secondary: {backgroundColor:trade.surface, borderColor:trade.border, color:trade.info},
@@ -50,7 +50,7 @@ export function Button({title,onPress,variant='secondary',icon,disabled=false,lo
   return <Pressable accessibilityRole={variant==='navigation'?'tab':'button'} accessibilityLabel={accessibilityLabel??title} accessibilityState={{disabled:unavailable,busy, ...(variant==='navigation'?{selected}:{})}} disabled={unavailable} onPress={press} hitSlop={compact ? {top: 6, bottom: 6, left: 2, right: 2} : undefined} style={({pressed})=>[s.button,{backgroundColor:colors.backgroundColor,borderColor:colors.borderColor},variant==='navigation'&&s.navigation,compact&&s.compact,vertical&&s.mobileTab,gridIconOnly&&s.gridIconOnly,pressed&&!unavailable&&s.pressed]}>
     <View style={[s.content, alignStart && s.start, vertical && s.vertical]}>
       {busy?<ActivityIndicator size="small" color={colors.color} accessibilityLabel="Processing" />:Icon?<Icon size={18} strokeWidth={2} color={colors.color} aria-hidden={true}/>:null}
-      {!gridIconOnly && <Text style={[s.label,{color:colors.color}]}>{displayTitle ?? title}</Text>}
+      {!gridIconOnly && <Text style={[s.label,vertical&&s.mobileLabel,{color:colors.color}]}>{displayTitle ?? title}</Text>}
       {badge !== undefined && !busy && <Text aria-hidden style={s.badge}>{badge}</Text>}
     </View>
   </Pressable>;
@@ -62,6 +62,7 @@ const s=StyleSheet.create({
   gridIconOnly:{minHeight:40,minWidth:0,paddingHorizontal:0,paddingVertical:2,borderRadius:5},
   content:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:6},
   start:{justifyContent:'flex-start'},
+  mobileLabel:{fontSize:11,lineHeight:15},
   mobileTab:{flex:1,minWidth:0,paddingHorizontal:2},
   vertical:{flexDirection:'column',gap:2},
   label: {fontFamily: font.displayBold, fontSize:13,lineHeight:18,textAlign:'center',flexShrink:1},

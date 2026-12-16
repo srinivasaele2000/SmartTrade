@@ -39,6 +39,7 @@ export const UserFilled = ion('person-circle');
 export const BagFilled = ion('bag-handle');
 export const List = ion('list-outline');
 export const Layers = ion('layers-outline');
+export const Quote = ion('clipboard-outline');
 export const Calculator = ion('calculator-outline');
 export const Receipt = ion('receipt-outline');
 export const Messages = ion('chatbubbles-outline');
