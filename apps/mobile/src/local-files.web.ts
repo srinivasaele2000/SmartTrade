@@ -1,6 +1,6 @@
 import {ApiError} from './api';
 import {resolveApiFileUrl} from './api-file-url';
-import {offlineDocumentRecords, recordsFor, type LocalFileCategory, type LocalFileRecord} from './local-file-model';
+import {offlineDocumentRecords, recordsFor, type LocalFileCategory, type OfflineDocumentDetails, type LocalFileRecord} from './local-file-model';
 
 type StoredFile = {record: LocalFileRecord; blob: Blob};
 const prefix = 'smarttrade-file:';
@@ -58,9 +58,9 @@ function status(record: LocalFileRecord) {
   return {...record, exists: true};
 }
 
-function saveFile(blob: Blob, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, title?: string, brand?: string) {
+function saveFile(blob: Blob, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, title?: string, brand?: string, documentDetails?: OfflineDocumentDetails) {
   const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
-  const record: LocalFileRecord = {id, category, ownerKey, displayName: name, mimeType, size: blob.size, uri: prefix + id, createdAt: new Date().toISOString(), title, brand};
+  const record: LocalFileRecord = {id, category, ownerKey, displayName: name, mimeType, size: blob.size, uri: prefix + id, createdAt: new Date().toISOString(), title, brand, documentDetails};
   return write(store => { store.add({record, blob}); }).then(() => record);
 }
 
@@ -100,18 +100,18 @@ export async function importLocalFile(input: {uri: string; name: string; mimeTyp
   return saveFile(blob, input.name, category, ownerKey, mimeType);
 }
 
-export function downloadApiFile(base: string, reference: string, headers: Record<string, string>, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string) {
-  return downloadLocalFile(resolveApiFileUrl(base, reference), headers, name, category, ownerKey, mimeType);
+export function downloadApiFile(base: string, reference: string, headers: Record<string, string>, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, documentDetails?: OfflineDocumentDetails) {
+  return downloadLocalFile(resolveApiFileUrl(base, reference), headers, name, category, ownerKey, mimeType, undefined, undefined, documentDetails);
 }
 
-export async function downloadLocalFile(url: string, headers: Record<string, string>, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, title?: string, brand?: string) {
+export async function downloadLocalFile(url: string, headers: Record<string, string>, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, title?: string, brand?: string, documentDetails?: OfflineDocumentDetails) {
   const existing = (await localFiles(category, ownerKey)).find(record => record.displayName === name);
   if (existing) return existing;
   const response = await fetch(url, {headers, redirect: 'error'});
   if (!response.ok) throw new ApiError(`File download failed (${response.status}).`, response.status);
   const blob = await response.blob();
   if (!blob.size || blob.type.split(';')[0] !== mimeType) throw new Error('The requested document could not be downloaded.');
-  return saveFile(blob, name, category, ownerKey, mimeType, title, brand);
+  return saveFile(blob, name, category, ownerKey, mimeType, title, brand, documentDetails);
 }
 
 export async function deleteLocalFile(record: LocalFileRecord) {

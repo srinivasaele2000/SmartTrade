@@ -2,7 +2,7 @@ import {ApiError} from './api';
 import * as FileSystem from 'expo-file-system/legacy';
 import { File } from 'expo-file-system';
 import {resolveApiFileUrl} from './api-file-url';
-import { offlineDocumentRecords, parseLocalFileRecords, recordsFor, safeFileName, type LocalFileCategory, type LocalFileRecord, type LocalFileStatus } from './local-file-model';
+import { offlineDocumentRecords, parseLocalFileRecords, recordsFor, safeFileName, type LocalFileCategory, type OfflineDocumentDetails, type LocalFileRecord, type LocalFileStatus } from './local-file-model';
 
 const root = FileSystem.documentDirectory ? `${FileSystem.documentDirectory}smarttrade-private/` : null;
 const contentRoot = root ? `${root}content/` : null;
@@ -117,10 +117,10 @@ export async function importLocalFile(input: { uri: string; name: string; mimeTy
   try { const saved = await addRecord(record); if (FileSystem.cacheDirectory && input.uri.startsWith(FileSystem.cacheDirectory)) await FileSystem.deleteAsync(input.uri, { idempotent: true }); return saved; }
   catch (error) { await FileSystem.deleteAsync(uri, { idempotent: true }); throw error; }
 }
-export function downloadApiFile(base:string, reference:string, headers:Record<string,string>, name:string, category:LocalFileCategory, ownerKey:string, mimeType:string) {
-  return downloadLocalFile(resolveApiFileUrl(base,reference),headers,name,category,ownerKey,mimeType);
+export function downloadApiFile(base:string, reference:string, headers:Record<string,string>, name:string, category:LocalFileCategory, ownerKey:string, mimeType:string, documentDetails?: OfflineDocumentDetails) {
+  return downloadLocalFile(resolveApiFileUrl(base,reference),headers,name,category,ownerKey,mimeType,undefined,undefined,documentDetails);
 }
-export async function downloadLocalFile(url: string, headers: Record<string, string>, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, title?: string, brand?: string) {
+export async function downloadLocalFile(url: string, headers: Record<string, string>, name: string, category: LocalFileCategory, ownerKey: string, mimeType: string, title?: string, brand?: string, documentDetails?: OfflineDocumentDetails) {
   const existing = recordsFor(await readAll(), category, ownerKey).find(record => record.displayName === name);
   if (existing && (await FileSystem.getInfoAsync(existing.uri)).exists) return existing;
   await ensureStorage(); await availableFor(1);
@@ -131,7 +131,7 @@ export async function downloadLocalFile(url: string, headers: Record<string, str
     const info = await FileSystem.getInfoAsync(uri);
     const size = info.exists && 'size' in info && typeof info.size === 'number' ? info.size : 0;
     if (!size) throw new Error('The downloaded file is empty.');
-    const record: LocalFileRecord = { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, category, ownerKey, displayName: name, mimeType, size, uri, createdAt: new Date().toISOString(), title, brand };
+    const record: LocalFileRecord = { id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, category, ownerKey, displayName: name, mimeType, size, uri, createdAt: new Date().toISOString(), title, brand, documentDetails };
     return await addRecord(record, true);
   }
   catch (error) { await FileSystem.deleteAsync(uri, { idempotent: true }); throw error; }

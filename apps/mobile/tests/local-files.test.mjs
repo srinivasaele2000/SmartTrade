@@ -41,11 +41,13 @@ test('sessions use secure storage and logout removes persisted credentials', () 
 });
 import ts from 'typescript';
 import * as localModel from '../src/local-file-model.ts';
+import * as theme from '../src/trade-theme.ts';
+import * as india from '../src/india.ts';
 
 function loadModule(path, imports) {
   const source = fs.readFileSync(new URL(path, import.meta.url), 'utf8');
   const {outputText} = ts.transpileModule(source, {
-    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022},
+    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX},
   });
   const module = {exports: {}};
   new Function('require', 'module', 'exports', outputText)(name => {
@@ -54,6 +56,91 @@ function loadModule(path, imports) {
   }, module, module.exports);
   return module.exports;
 }
+
+const documentRecord = (id, category, displayName, extra = {}) => ({
+  id, category, ownerKey: 'account-7-doc-' + id, displayName,
+  mimeType: 'application/pdf', size: 1024, uri: 'file:///private/' + id,
+  createdAt: '2026-01-01T00:00:00Z', exists: true, ...extra,
+});
+
+test('offline categories keep explicit types and recognize legacy account PDFs safely', () => {
+  const legacy = documentRecord('2', 'invoice', 'Estimate-2-1234.pdf', {ownerKey: 'account-7-invoice-estimate-2'});
+  const files = localModel.parseLocalFileRecords(JSON.stringify([
+    documentRecord('1', 'catalogue_pdf', 'switches.pdf'),
+    legacy,
+    documentRecord('3', 'invoice', 'B-3.pdf'),
+    documentRecord('4', 'other', 'Notes.pdf'),
+    documentRecord('5', undefined, 'Brand_Catalogue_2026.pdf'),
+    documentRecord('6', undefined, 'Tax Invoice 22.pdf'),
+    documentRecord('7', 'estimate', 'EST-7.pdf'),
+    documentRecord('8', undefined, 'Untitled.pdf'),
+    documentRecord('9', 'estimate', 'EST-9.pdf', {ownerKey: 'account-77-estimate-9'}),
+  ]));
+  assert.deepEqual(localModel.offlineDocumentRecords(files, 7).map(localModel.offlineDocumentCategory),
+    ['catalog', 'estimate', 'invoice', 'other', 'catalog', 'invoice', 'estimate', 'other']);
+  assert.doesNotMatch(localModel.offlineDocumentTitle(legacy), /^Invoice/);
+});
+
+test('offline screen starts with counts, drills down, searches across categories, and updates counts after removal', async () => {
+  let files = [
+    documentRecord('1', 'catalogue_pdf', 'Switches.pdf'),
+    documentRecord('2', 'estimate', 'Estimate-2.pdf', {documentDetails: {customer: 'Ramesh Electricals', documentNumber: 'EST-42'}}),
+    documentRecord('3', 'invoice', 'Invoice-3.pdf'),
+    documentRecord('4', 'other', 'Notes.pdf'),
+  ];
+  let index = 0, mount, confirm;
+  const state = [];
+  const jsx = (type, props) => ({type, props});
+  const Screen = loadModule('../src/OfflineDocumentsScreen.tsx', {
+    'react/jsx-runtime': {jsx, jsxs: jsx, Fragment: 'fragment'},
+    react: {
+      useCallback: callback => callback, useEffect: callback => {mount = callback;}, useRef: () => ({current: 0}),
+      useState(initial) {
+        const slot = index++;
+        if (!(slot in state)) state[slot] = initial;
+        return [state[slot], next => {state[slot] = typeof next === 'function' ? next(state[slot]) : next;}];
+      },
+    },
+    'react-native': new Proxy({AppState: {addEventListener: () => ({remove() {}})}, StyleSheet: {create: value => value}},
+      {get: (target, field) => target[field] ?? field}),
+    'react-native-safe-area-context': {useSafeAreaInsets: () => ({bottom: 0})},
+    './local-files': {offlineDocuments: async () => files, deleteLocalFile: async file => {files = files.filter(row => row.id !== file.id);}},
+    './open-local-pdf': {},
+    './icons': new Proxy({}, {get: () => 'Icon'}),
+    './Button': {Button: 'Button'},
+    './india': india,
+    './trade-theme': theme,
+    './local-file-model': localModel,
+    './platform-alert': {showAlert(_title, _message, buttons) {confirm = buttons.find(button => button.text === 'Remove').onPress;}},
+  }).default;
+  function render() {
+    index = 0;
+    function flatten(node) {
+      if (Array.isArray(node)) return node.flatMap(flatten);
+      return node?.props ? [node, ...flatten(node.props.children)] : [];
+    }
+    return flatten(Screen({accountId: 7}));
+  }
+  const find = label => render().find(node => node.props.accessibilityLabel === label || node.props.title === label);
+  render();
+  mount();
+  await new Promise(setImmediate);
+  for (const title of ['Catalogues', 'Estimates', 'Invoices', 'Other Docs']) assert.ok(find(title + ', 1 saved'));
+  assert.equal(find('Open EST-42'), undefined);
+  find('Estimates, 1 saved').props.onPress();
+  assert.ok(find('Open EST-42'));
+  assert.equal(find('Open Switches.pdf'), undefined);
+  find('All Offline Docs').props.onPress();
+  assert.ok(find('Catalogues, 1 saved'));
+  find('Search offline docs').props.onChangeText(' ramesh  est-42 ');
+  assert.ok(find('Open EST-42'));
+  assert.equal(find('Estimates, 1 saved'), undefined);
+  find('Remove EST-42').props.onPress();
+  confirm();
+  await new Promise(setImmediate);
+  find('All Offline Docs').props.onPress();
+  assert.ok(find('Estimates, 0 saved'));
+});
 
 test('dealer catalogue persists, opens offline after a restart and can be removed', async () => {
   const bytes = new Map();

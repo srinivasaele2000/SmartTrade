@@ -34,7 +34,7 @@ const data=useHistoryPage(useCallback((page:number,signal:AbortSignal)=>orders(a
     const scope = invoiceFileScope(accountId, order.invoice.id);
     await moveLocalFileScope('invoice', `invoice-${order.invoice.id}`, scope);
     const saved = await api.withSession(token, access => downloadApiFile(api.base, order.invoice!.download_url, {Authorization: 'Bearer ' + access},
-      safe, 'invoice', scope, 'application/pdf'));
+      safe, 'invoice', scope, 'application/pdf', {documentNumber: order.invoice!.invoice_number}));
     setMessage('Invoice saved on this device.');
     setSavedInvoiceId(order.invoice.id);
     setLocalVersion(value => value + 1);

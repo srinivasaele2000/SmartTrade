@@ -339,19 +339,21 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
     return result;
   }
 
-  function savePdf(path: string, name: string, scope: string) {
+  function savePdf(path: string, name: string, scope: string, category: 'estimate' | 'invoice', customer: string, documentNumber: string) {
     return api.withSession(token, access => downloadLocalFile(api.base + path, {Authorization: 'Bearer ' + access},
-      name + '.pdf', 'invoice', 'account-' + accountId + '-invoice-' + scope, 'application/pdf'));
-  }
-
-  async function openPdf(path: string, name: string, scope: string) {
-    const document = await savePdf(path, name, scope);
-    await openLocalPdf(document.uri);
+      name + '.pdf', category, `account-${accountId}-${category}-${scope}`, 'application/pdf',
+      undefined, undefined, {customer, documentNumber}));
   }
 
   async function estimatePdf() {
     const estimate = saved && !dirty ? saved : await save('DRAFT');
-    return savePdf(estimatesPath + estimate.id + '/pdf/', 'Estimate-' + estimate.id + '-' + Date.now(), 'estimate-' + estimate.id);
+    return savePdf(estimatesPath + estimate.id + '/pdf/', 'Estimate-' + estimate.id + '-' + Date.now(),
+      String(estimate.id), 'estimate', estimate.customer_name, 'EST-' + estimate.id);
+  }
+
+  function billPdf(bill: Bill) {
+    return savePdf(billsPath + bill.id + '/pdf/', bill.bill_number, 'dealer-bill-' + bill.id,
+      'invoice', bill.snapshot.customer_name, bill.bill_number);
   }
 
   async function shareCustomerPdf(estimate: Estimate, bill?: Bill) {
@@ -648,9 +650,9 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
             <Button variant="tertiary" title={Platform.OS === 'web' ? 'Save customer PDF' : 'Share PDF'} disabled={busy}
               onPress={() => perform(() => shareCustomerPdf(snapshot, selectedBill))} />
             <Button variant="secondary" icon="download" title="Download Invoice PDF" disabled={busy}
-              onPress={() => perform(() => openPdf(billsPath + selectedBill.id + '/pdf/', selectedBill.bill_number, 'dealer-bill-' + selectedBill.id))} />
+              onPress={() => perform(async () => {await openLocalPdf((await billPdf(selectedBill)).uri);})} />
             <Button variant="tertiary" title="Print" disabled={busy} onPress={() => perform(async () => {
-              const file = await savePdf(billsPath + selectedBill.id + '/pdf/', selectedBill.bill_number, 'dealer-bill-' + selectedBill.id);
+              const file = await billPdf(selectedBill);
               await printSavedPdf(file.uri);
             })} />
             <Button variant="tertiary" title="Copy summary" disabled={busy} onPress={() => perform(async () => {
