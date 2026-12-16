@@ -18,7 +18,7 @@ import {useHistoryPage} from './useHistoryPage';
 import {HistoryPager} from './HistoryPager';
 import {downloadLocalFile} from './local-files';
 import {openLocalPdf} from './open-local-pdf';
-import {clampedItemDiscount, rounded, rupees, scaled, estimateLineKey, estimateNetRate, estimatePage, estimateTotals, generalItemPrice, validItemDiscount, type Bill, type CatalogueItem, type Estimate, type EstimateLine, type GeneralItem} from './dealer-estimates';
+import {clampedItemDiscount, rounded, rupees, scaled, estimateLineKey, estimateNetRate, estimatePage, estimateTotals, generalItemPrice, validItemDiscount, withNetRate, netRatePattern, type Bill, type CatalogueItem, type Estimate, type EstimateLine, type GeneralItem} from './dealer-estimates';
 import GeneralItems from './GeneralItems';
 import {customerPdfHtml} from './customer-estimate-pdf';
 import {font, trade, tradeType} from './trade-theme';
@@ -46,7 +46,7 @@ function financialFields(totals: Estimate['totals'], mode: Estimate['gst_type'],
 function documentLines(items: EstimateLine[], amounts: string[], rate: string) {
   return items.map((line, index) => ({
     id: estimateLineKey(line), name: line.product_name, code: line.product_code, hsn: line.hsn_sac_code, general: Boolean(line.dealer_custom_item),
-    quantity: line.quantity, rate: estimateNetRate(line), discount: line.discount_mode === 'AMOUNT'
+    quantity: line.quantity, rate: estimateNetRate(line), baseRate: line.unit_price, discount: line.discount_mode === 'AMOUNT'
       ? inr(line.discount_value ?? '0') + ' / unit' : (line.discount_value || '0') + '%', gst: rate, amount: amounts[index],
   }));
 }
@@ -83,7 +83,8 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   const totals = estimateTotals(items, discount, mode, rate);
   const itemDiscount = items.reduce((sum, line, index) => {
     const base = rounded(scaled(line.unit_price, 4) * scaled(line.quantity, 3), 100000n);
-    return sum + base - scaled(totals.lines[index], 2);
+    const savings = base - scaled(totals.lines[index], 2);
+    return sum + (savings > 0n ? savings : 0n);
   }, 0n);
   const finalized = saved?.status === 'CONVERTED_TO_BILL' || saved?.status === 'CANCELLED';
   const editable = !finalized && (saved?.status !== 'SHARED' || dirty);
@@ -158,6 +159,19 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   function resetEstimate() {
     setItems([]); setSaved(undefined); setDirty(false); setCustomer(''); setMobile('');
     setDiscount('0'); setRate('0'); setMode('CGST_SGST');
+    setEstimateListOnly(false); setPending(undefined); setError(''); setMessage('');
+  }
+
+  function startNewEstimate() {
+    if (!dirty || finalized || (!items.length && !customer.trim() && !mobile)) {
+      resetEstimate();
+      return;
+    }
+    return perform(async () => {
+      await save('DRAFT');
+      resetEstimate();
+      setMessage('Previous estimate saved as a draft.');
+    }, 'Could not save the current draft');
   }
 
   async function save(status: 'DRAFT' | 'SHARED') {
@@ -170,6 +184,9 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
     if (![discount, rate].every(value => ratePattern.test(value) && Number(value) <= 100)) {
       throw new Error('Enter discount and GST percentages between 0 and 100.');
     }
+    if (items.some(line => line.net_rate_override != null && !netRatePattern.test(line.net_rate_override))) {
+      throw new Error('Enter a valid Net Rate with up to two decimal places.');
+    }
     if (items.some(line => !validItemDiscount(line))) {
       throw new Error('Enter an item discount up to 100% or up to its unit price, with at most two decimal places.');
     }
@@ -178,9 +195,9 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
     }
     const body = {customer_name: customer.trim(), customer_mobile: mobile ? '+91' + mobile : '',
       discount_percentage: discount, gst_type: mode, gst_rate_percentage: rate,
-      status, items: items.map(({product, dealer_custom_item, unit_price, quantity, discount_mode, discount_value}) =>
+      status, items: items.map(({product, dealer_custom_item, unit_price, quantity, discount_mode, discount_value, net_rate_override}) =>
         ({...(dealer_custom_item ? {dealer_custom_item, unit_price} : {product}),
-          quantity, discount_mode: discount_mode ?? 'PERCENT', discount_value: discount_value ?? '0'}))};
+          quantity, net_rate_override: net_rate_override ?? null, discount_mode: discount_mode ?? 'PERCENT', discount_value: discount_value ?? '0'}))};
     const result = (saved
       ? await api.get(estimatesPath + saved.id + '/', undefined, token, {method: 'PATCH', body: JSON.stringify(body)})
       : await api.post(estimatesPath, body, token)) as Estimate;
@@ -302,15 +319,11 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
           : <CatalogueGrid label="Catalogue products" items={catalogueItems} render={render} />;
       }} />}
       {tab === 'Estimate' && <>
-        {!estimateListOnly && <>
         <View style={itemStyles.actions}>
           <Text style={tradeType.section}>Estimate builder · {items.length} items</Text>
-          {(saved || items.length > 0) && <Button variant="tertiary" compact title="New estimate" disabled={busy} onPress={() => {
-            if (!dirty) {resetEstimate(); return;}
-            showAlert('Discard unsaved estimate changes?', '', [{text: 'Cancel', style: 'cancel'},
-              {text: 'New estimate', onPress: resetEstimate}]);
-          }} />}
+          <Button variant="primary" icon="plus" title="+ New Estimate" disabled={busy} onPress={startNewEstimate} />
         </View>
+        {!estimateListOnly && <>
         <DocumentHeader stacked={width < 600} kind="ESTIMATE / QUOTATION" number={estimateNumber}
           status={editable ? 'Draft' : estimateStatus(saved?.status ?? 'DRAFT')} date={estimateDate}
           party={editable ? [] : [['Customer', customer || 'Walk-in customer'], ['Phone', mobile ? '+91 ' + displayIndianMobile(mobile) : undefined]]}
@@ -349,10 +362,31 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
                   onFocus={keepInputVisible} accessibilityLabel={'Unit price for ' + item.product_name} keyboardType="decimal-pad" editable={!busy} value={item.unit_price}
                   onChangeText={value => {
                     if (!/^\d{0,10}(?:\.\d{0,2})?$/.test(value)) return;
-                    setItems(current => current.map(row => estimateLineKey(row) === line.id ? {...row, unit_price: value} : row));
+                    setItems(current => current.map(row => estimateLineKey(row) === line.id ? {...row, unit_price: value, net_rate_override: null, net_unit_rate: undefined} : row));
                     setDirty(true);
                   }} />}
-                <Text style={itemStyles.rateValue}>{item.dealer_custom_item ? 'Net ' : ''}{inr(line.rate)}</Text>
+                {!item.dealer_custom_item && <Text style={itemStyles.rateValue}>{inr(item.unit_price)}</Text>}
+                <Text style={tradeType.meta}>Net Rate (₹)</Text>
+                <TextInput style={itemStyles.netRateInput} onFocus={keepInputVisible}
+                  accessibilityLabel={'Net Rate (₹) for ' + item.product_name} keyboardType="decimal-pad" editable={!busy}
+                  value={item.net_rate_override ?? estimateNetRate(item)}
+                  onChangeText={value => {
+                    const updated = withNetRate(item, value);
+                    if (updated === item) return;
+                    setItems(current => current.map(row => estimateLineKey(row) === line.id ? updated : row));
+                    setDirty(true);
+                  }}
+                  onBlur={() => {
+                    if (item.net_rate_override == null || netRatePattern.test(item.net_rate_override)) return;
+                    const rate = item.net_rate_override.replace(/^\.(?=\d)/, '0.').replace(/\.$/, '');
+                    if (netRatePattern.test(rate)) {
+                      setItems(current => current.map(row => estimateLineKey(row) === line.id ? withNetRate(row, rate) : row));
+                    } else {
+                      setItems(current => current.map(row => estimateLineKey(row) === line.id
+                        ? {...row, net_rate_override: null, discount_value: '0'} : row));
+                    }
+                  }} />
+
               </>;
             } : undefined}
             editDiscount={editable ? line => {
@@ -360,7 +394,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
               if (!item) return null;
               const amountMode = item.discount_mode === 'AMOUNT';
               const change = (fields: Partial<EstimateLine>) => {
-                setItems(current => current.map(row => estimateLineKey(row) === line.id ? {...row, ...fields} : row));
+                setItems(current => current.map(row => estimateLineKey(row) === line.id ? {...row, ...fields, net_rate_override: null, net_unit_rate: undefined} : row));
                 setDirty(true);
               };
               return <>
@@ -553,6 +587,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
 }
 
 const itemStyles = StyleSheet.create({
+  netRateInput: {minHeight: 40, width: '100%', paddingHorizontal: 3, borderWidth: 1, borderColor: trade.border, borderRadius: 6, textAlign: 'right', color: trade.ink, fontFamily: font.displayBold, fontSize: 12, fontVariant: ['tabular-nums']},
   rateValue: {...tradeType.meta, fontVariant: ['tabular-nums']},
   estimateContent: {paddingBottom: 18},
   customerFields: {gap: 12, paddingTop: 6},

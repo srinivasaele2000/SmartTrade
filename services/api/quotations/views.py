@@ -44,6 +44,7 @@ class LineInput(serializers.Serializer):
     product = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True)
     dealer_custom_item = serializers.IntegerField(min_value=1, max_value=2**63 - 1, required=False, allow_null=True)
     unit_price = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0, required=False)
+    net_rate_override = serializers.DecimalField(max_digits=16, decimal_places=2, min_value=0, required=False, allow_null=True)
     quantity = serializers.DecimalField(max_digits=9, decimal_places=3, min_value=Decimal('0.001'))
     discount_mode = serializers.ChoiceField(choices=EstimateLine.DiscountMode.choices, required=False)
     discount_value = serializers.DecimalField(max_digits=16, decimal_places=2, min_value=0, required=False)
@@ -57,13 +58,18 @@ class LineInput(serializers.Serializer):
 
 
 class EstimateInput(serializers.Serializer):
-    items = LineInput(many=True, min_length=1, max_length=100)
+    items = LineInput(many=True, max_length=100)
     customer_name = serializers.CharField(max_length=200, required=False, allow_blank=True, default='')
     customer_mobile = serializers.RegexField(INDIAN_MOBILE_PATTERN, required=False, allow_blank=True, default='')
     discount_percentage = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100)
     gst_type = serializers.ChoiceField(choices=['CGST_SGST', 'IGST'])
     gst_rate_percentage = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=0, max_value=100)
     status = serializers.ChoiceField(choices=['DRAFT', 'SHARED'], required=False, default='DRAFT')
+
+    def validate(self, attrs):
+        if not attrs['items'] and (attrs['status'] != 'DRAFT' or not (attrs['customer_name'] or attrs['customer_mobile'])):
+            raise serializers.ValidationError({'items': 'Add an item before confirming, or enter customer details to save a draft.'})
+        return attrs
 
     def validate_items(self, items):
         if len({(item.get('product'), item.get('dealer_custom_item')) for item in items}) != len(items):
@@ -80,7 +86,7 @@ class LineOutput(serializers.ModelSerializer):
         model = EstimateLine
         fields = ['product', 'dealer_custom_item', 'source', 'product_name', 'product_code', 'hsn_sac_code',
                   'list_price_per_unit', 'unit_price', 'quantity',
-                  'discount_mode', 'discount_value', 'net_unit_rate', 'line_total']
+                  'discount_mode', 'discount_value', 'net_rate_override', 'net_unit_rate', 'line_total']
 
     def get_product_code(self, line):
         return line.product.code if line.list_price_per_unit is None and line.product_id else line.product_code
@@ -141,12 +147,19 @@ def save_estimate(request, dealer, estimate=None):
             list_price = price = product.catalogue_price
         discount_mode = row.get('discount_mode', old.discount_mode if old else EstimateLine.DiscountMode.PERCENT)
         discount_value = row.get('discount_value', old.discount_value if old else Decimal('0'))
+        unchanged_price = old and (price, discount_mode, discount_value) == (
+            old.unit_price, old.discount_mode, old.discount_value,
+        )
+        override = row.get('net_rate_override', old.net_rate_override if unchanged_price else None)
+        if override is not None:
+            discount_mode = EstimateLine.DiscountMode.AMOUNT
+            discount_value = max(Decimal('0'), money(price - override))
         limit = price if discount_mode == EstimateLine.DiscountMode.AMOUNT else Decimal('100')
-        if discount_value > limit:
+        if override is None and discount_value > limit:
             raise serializers.ValidationError({'items': 'An item discount cannot exceed its unit price or 100%.'})
         line = EstimateLine(product_id=product_id, dealer_custom_item_id=custom_id, product_name=name,
             product_code=code, hsn_sac_code=hsn, list_price_per_unit=list_price, unit_price=price, quantity=row['quantity'],
-            discount_mode=discount_mode, discount_value=discount_value)
+            discount_mode=discount_mode, discount_value=discount_value, net_rate_override=override)
         line.line_total = money(line.net_unit_rate * line.quantity)
         snapshots.append(line)
     line_tax = None

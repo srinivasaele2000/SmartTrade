@@ -35,6 +35,36 @@ class CatalogueEstimateBillTests(TestCase):
         profile.legal_name = 'Fixture dealer'
         profile.save()
 
+    def test_customer_only_draft_and_exact_catalogue_net_rates(self):
+        self.client.force_authenticate(self.dealer)
+        base = '/api/v1/dealers/estimates/'
+        product = Product.objects.create(
+            brand_category=self.association, name='Meter', code='NET-RATE',
+            unit='each', state='PUBLISHED', catalogue_price='38050', currency='INR',
+        )
+        payload = {'customer_name': 'Counter customer', 'discount_percentage': '0',
+                   'gst_type': 'CGST_SGST', 'gst_rate_percentage': '0'}
+        draft = self.client.post(base, {**payload, 'items': [], 'status': 'DRAFT'}, format='json')
+        self.assertEqual(draft.status_code, 201, draft.data)
+        self.assertEqual(draft.data['items'], [])
+        self.assertEqual(self.client.post(base, {**payload, 'items': [], 'status': 'SHARED'},
+                                          format='json').status_code, 400)
+        for rate, discount, total in [('36500', '1550.00', '73000.00'), ('39500', '0.00', '79000.00')]:
+            detail = f"{base}{draft.data['id']}/"
+            response = self.client.patch(detail, {**payload, 'status': 'SHARED', 'items': [
+                {'product': product.pk, 'quantity': '2', 'net_rate_override': rate},
+            ]}, format='json')
+            self.assertEqual(response.status_code, 200, response.data)
+            row = response.data['items'][0]
+            self.assertEqual(row['unit_price'], '38050.0000')
+            self.assertEqual(row['net_unit_rate'], rate + '.0000')
+            self.assertEqual(row['discount_value'], discount)
+            self.assertEqual(row['line_total'], total)
+        bill = self.client.post(detail + 'convert-to-bill/', {}, format='json')
+        self.assertEqual(bill.status_code, 201, bill.data)
+        self.assertEqual(bill.data['snapshot']['items'][0]['net_unit_rate'], '39500.0000')
+        self.assertEqual(bill.data['snapshot']['items'][0]['line_total'], '79000.00')
+
     def test_private_general_items_and_mixed_estimate_snapshots(self):
         base = '/api/v1/dealers/general-items/'
         estimates = '/api/v1/dealers/estimates/'

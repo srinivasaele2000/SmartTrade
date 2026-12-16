@@ -48,6 +48,7 @@ class EstimateLine(models.Model):
     hsn_sac_code = models.CharField(max_length=32, blank=True)
     list_price_per_unit = models.DecimalField(max_digits=18, decimal_places=4, null=True)
     unit_price = models.DecimalField(max_digits=18, decimal_places=4)
+    net_rate_override = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
     quantity = models.DecimalField(max_digits=9, decimal_places=3)
     discount_mode = models.CharField(max_length=7, choices=DiscountMode.choices, default=DiscountMode.PERCENT)
     discount_value = models.DecimalField(max_digits=16, decimal_places=2, default=0)
@@ -55,6 +56,8 @@ class EstimateLine(models.Model):
 
     @property
     def net_unit_rate(self):
+        if self.net_rate_override is not None:
+            return self.net_rate_override
         if not self.discount_value:
             return self.unit_price
         rate = (self.unit_price - self.discount_value if self.discount_mode == self.DiscountMode.AMOUNT

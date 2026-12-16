@@ -76,7 +76,7 @@ test('estimate builder renders a tax grid and recalculates when draft quantity a
   assert.match(updated, /CGST ₹27\.00 SGST ₹27\.00 Grand Total \(₹\) ₹354\.00/);
   render().find(node => node.props.accessibilityLabel === 'Discount for ZIVA 6A Switch').props.onChangeText('10');
   const discounted = text(render());
-  assert.match(discounted, /₹90\.00/);
+  assert.equal(render().find(node => node.props.accessibilityLabel === 'Net Rate (₹) for ZIVA 6A Switch').props.value, '90.00');
   assert.match(discounted, /Item discounts included ₹30\.00/);
   assert.match(discounted, /Grand Total \(₹\) ₹318\.60/);
   assert.equal(documents.amountInWords('1234567.25'), 'Rupees Twelve Lakh Thirty Four Thousand Five Hundred Sixty Seven and Twenty Five Paise Only');
@@ -212,4 +212,52 @@ test('draft preview tolerates blank and fractional inputs and caps excessive dis
   assert.equal(estimates.estimateTotals([{...line, quantity: '', unit_price: '', discount_value: ''}], '', 'IGST', '').total, '0.00');
   assert.equal(estimates.estimateTotals([{...line, quantity: '0'}], '', 'IGST', '').total, '0.00');
   assert.equal(estimates.estimateTotals([{...line, discount_value: '10.5'}], '0', 'IGST', '0').total, '11.19');
+});
+
+test('+ New Estimate saves the current counter draft before clearing it and also starts immediately when empty', async () => {
+  const requests = [];
+  const render = estimateScreen(['Estimate', false, [product]], {
+    './useHistoryPage': {useHistoryPage: () => ({state: {status: 'ready', data: {results: []}}, refresh() {}})},
+  }, {post: async (_path, body) => {
+    requests.push(body);
+    return {...body, id: 22, items: [product], totals: {total_amount: '200'}};
+  }});
+  render().find(node => node.props.accessibilityLabel === 'Customer name').props.onChangeText('Counter customer');
+  const start = () => render().find(node => node.props.title === '+ New Estimate').props.onPress();
+  await start();
+  assert.equal(requests[0].status, 'DRAFT');
+  assert.equal(requests[0].customer_name, 'Counter customer');
+  assert.equal(requests[0].items[0].product, product.product);
+  assert.match(text(render()), /Estimate builder · 0 items/);
+  assert.equal(render().find(node => node.props.accessibilityLabel === 'Customer name').props.value, '');
+  await start();
+  assert.equal(requests.length, 1);
+});
+
+test('Net Rate edits sync the discount, total, finalize payload and customer PDF', async () => {
+  const line = {...product, unit_price: '38050', quantity: '2'};
+  let payload;
+  let saved;
+  const render = estimateScreen(['Estimate', false, [line]], {
+    './useHistoryPage': {useHistoryPage: () => ({state: {status: 'ready', data: {results: []}}, refresh() {}})},
+  }, {post: async (_path, body) => {
+    payload = body;
+    const row = {...line, ...body.items[0], net_unit_rate: '39500.0000', line_total: '79000.00'};
+    saved = {...body, id: 1, items: [row], totals: {total_amount: '79000.00', sub_total: '79000.00', taxable_amount: '79000.00'}};
+    return saved;
+  }});
+  const input = label => render().find(node => node.props.accessibilityLabel === label + ' for ' + line.product_name);
+  input('Net Rate (₹)').props.onChangeText('36,500');
+  assert.equal(input('Discount').props.value, '1550.00');
+  assert.match(text(render()), /₹73,000\.00/);
+  input('Discount').props.onChangeText('500');
+  assert.equal(input('Net Rate (₹)').props.value, '37550.00');
+  input('Net Rate (₹)').props.onChangeText('39500');
+  assert.equal(input('Discount').props.value, '0.00');
+  assert.match(text(render()), /₹79,000\.00/);
+  await render().find(node => node.props.title === 'Finalize Estimate').props.onPress();
+  assert.equal(payload.status, 'SHARED');
+  assert.equal(payload.items[0].net_rate_override, '39500');
+  assert.match(text(render()), /Net Rate \(₹\) ₹39,500\.00/);
+  assert.match(customerPdf.customerPdfHtml(saved, 'EST-1', 'Estimate'), /<td>39500\.00<\/td>[\s\S]*<td>79000\.00<\/td>/);
 });

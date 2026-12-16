@@ -4,7 +4,7 @@ export type CatalogueItem = {id: number; name: string; product_code: string; hsn
   price_per_unit: string; brand_name: string; category_name: string; sub_category?: string; image_url: string | null};
 export type EstimateLine = {product: number | null; dealer_custom_item?: number | null; list_price_per_unit?: string | null;
   product_name: string; product_code?: string; hsn_sac_code: string;
-  unit_price: string; quantity: string; line_total?: string; net_unit_rate?: string;
+  unit_price: string; quantity: string; line_total?: string; net_unit_rate?: string; net_rate_override?: string | null;
   discount_mode?: 'PERCENT' | 'AMOUNT'; discount_value?: string};
 export type Estimate = {id: number; customer_name: string; customer_mobile: string; discount_percentage: string;
   gst_type: 'CGST_SGST' | 'IGST'; gst_rate_percentage: string; status: string; items: EstimateLine[];
@@ -33,7 +33,19 @@ const percentage = (value: string) => {
 };
 export const rupees = (paise: bigint) => String(paise / 100n) + '.' + String(paise % 100n).padStart(2, '0');
 
+export const netRatePattern = /^\d{1,14}(?:\.\d{1,2})?$/;
+
+export function withNetRate(row: EstimateLine, value: string): EstimateLine {
+  const rate = value.replace(/,/g, '');
+  if (!/^\d{0,14}(?:\.\d{0,2})?$/.test(rate)) return row;
+  const base = scaled(row.unit_price, 4);
+  const target = scaled(rate, 2) * 100n;
+  const difference = base > target && rate !== '' && rate !== '.' ? rounded(base - target, 100n) : 0n;
+  return {...row, net_rate_override: rate, net_unit_rate: undefined, discount_mode: 'AMOUNT', discount_value: rupees(difference)};
+}
+
 export function validItemDiscount(row: EstimateLine) {
+  if (row.net_rate_override != null) return netRatePattern.test(row.net_rate_override);
   const value = row.discount_value ?? '0';
   return /^\d{1,14}(?:\.\d{1,2})?$/.test(value)
     && scaled(value, 2) <= itemDiscountLimit(row);
@@ -50,6 +62,7 @@ export function clampedItemDiscount(row: EstimateLine) {
 }
 
 function netRate(row: EstimateLine) {
+  if (row.net_rate_override != null && /\d/.test(row.net_rate_override)) return scaled(row.net_rate_override, 2) * 100n;
   const base = scaled(row.unit_price, 4);
   const discount = clampedItemDiscount(row);
   if (!discount) return base;
@@ -64,7 +77,7 @@ export function estimateNetRate(row: EstimateLine) {
 }
 
 export function estimateTotals(lines: EstimateLine[], discount: string, mode: Estimate['gst_type'], rate: string) {
-  const itemDiscounts = lines.some(row => clampedItemDiscount(row) > 0n);
+  const itemDiscounts = lines.some(row => row.net_rate_override == null ? clampedItemDiscount(row) > 0n : scaled(row.discount_value ?? '0', 2) > 0n);
   const lineTotals = lines.map(row => rounded(netRate(row) * scaled(row.quantity, 3), 100000n));
   const subtotal = lineTotals.reduce((sum, line) => sum + line, 0n);
   const discountAmount = itemDiscounts ? 0n : rounded(subtotal * percentage(discount), 10000n);

@@ -46,7 +46,7 @@ export function DocumentHeader({kind, number, status, date, party, meta, childre
 }
 
 export type DocumentLine = {id: number; name: string; code?: string; hsn?: string; general?: boolean; quantity: string; discount?: string;
-  unit?: string; rate: string; gst?: string; amount: string};
+  unit?: string; baseRate?: string; rate: string; gst?: string; amount: string};
 const widths = [26, 152, 56, 70, 48, 84];
 
 function totalQuantity(lines: DocumentLine[]) {
@@ -78,10 +78,16 @@ export function DocumentTable({lines, subtotal, editQuantity, editRate, editDisc
     <Text style={tradeType.meta}>{title}</Text>{content}
   </View>;
   const quantity = (line: DocumentLine) => editQuantity ? editQuantity(line) : label([line.quantity, line.unit].filter(Boolean).join(' '));
-  const rate = (line: DocumentLine) => <>{editRate?.(line) ?? label(inr(line.rate))}</>;
+  const rate = (line: DocumentLine) => editRate?.(line) ?? <>
+    {responsive && line.baseRate !== undefined && <>
+      {label(inr(line.baseRate))}
+      <Text style={tradeType.meta}>Net Rate (₹)</Text>
+    </>}
+    {label(inr(line.rate))}
+  </>;
   const discount = (line: DocumentLine) => editDiscount ? editDiscount(line) : label(line.discount ?? '—');
   const cell = (index: number, content: ReactNode) =>
-    <View key={index} style={[styles.cell, {width: index === 2 && editQuantity ? 112 : (index === 6 ? 98 : index === 7 ? 56 : widths[index])},
+    <View key={index} style={[styles.cell, {width: index === 2 && editQuantity ? 112 : (index === 6 ? 98 : index === 7 ? 56 : index === 3 && responsive ? 100 : widths[index])},
       index === 1 && styles.description, index === 0 && styles.center, index > 1 && styles.numericCell, index === 7 && styles.center]}>{content}</View>;
   const label = (value: string, bold = false) => <Text style={[styles.numeric, bold && styles.bold]}>{value}</Text>;
   if (responsive && width < 700) return <View accessibilityLabel="Estimate line items" style={styles.lineCards}>
