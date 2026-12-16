@@ -1,7 +1,8 @@
 import {font, trade} from './trade-theme';
 import {StickyBottomBar} from './StickyBottomBar';
 import {Button as Action} from './Button';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
+import {useScrollToTop} from './useScrollToTop';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiClient, ApiError } from './api';
 import { blankProfile, emailStatus, submissionGuidance, confirmReply, fields, loadCompany, saveProfile, statusLabel, type ProfileInput, type CompanyContext } from './company';
@@ -21,6 +22,8 @@ export default function CompanyScreen({ api }: { api: ApiClient }) {
 }
 function Workspace({ api, token, accountId, expired }: { api: ApiClient; token: string; accountId: number; expired: () => void }) {
   const [tab, setTab] = useState<Tab>('Dashboard');
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(tab, scroll);
   const result = useResource(useCallback(async signal => {
     try { return await loadCompany(api, token, signal); }
     catch (error) { if (error instanceof ApiError && error.status === 401) expired(); throw error; }
@@ -49,7 +52,7 @@ function Workspace({ api, token, accountId, expired }: { api: ApiClient; token: 
   const ready = result.state.status === 'ready';
   if (tab === 'Dealers' && company) return <View style={{flex:1}}><Action variant="tertiary" icon="back" title="Back to company dashboard" onPress={() => { setTab('Dashboard'); result.retry(); }} /><CompanyAuthorizations api={api} token={token} writable={company.can_publish_catalogue} expired={expired} refreshCompany={result.retry} /></View>;
   if (tab === 'Catalogue' && company) return <View style={{flex:1}}><Action variant="tertiary" icon="back" title="Back to company dashboard" onPress={() => { setTab('Dashboard'); result.retry(); }} /><CompanyCatalogue api={api} token={token} writable={company.can_publish_catalogue} expired={expired} refreshCompany={result.retry} /></View>;
-  return <View style={s.screen}><ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
+  return <View style={s.screen}><ScrollView ref={scroll} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled">
     <Text style={s.kicker}>COMPANY WORKSPACE</Text><Text accessibilityRole="header" style={s.title}>{company?.trading_name || company?.legal_name || 'Your company'}</Text>
     <View style={s.tabs}>{(['Dashboard', 'Profile', 'Documents', 'Email', 'Application', 'Catalogue', 'Dealers'] as Tab[]).map(name => <Action key={name} variant="navigation" selected={tab === name} disabled={Boolean(busy)} onPress={() => setTab(name)} title={name} />)}</View>
     <Action variant="tertiary" icon="refresh" title="Refresh company status" disabled={Boolean(busy)} onPress={() => { setMessage(''); setError(''); result.retry(); }} />

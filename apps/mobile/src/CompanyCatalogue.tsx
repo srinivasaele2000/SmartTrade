@@ -9,6 +9,8 @@ import { inr } from './india';
 import LocalFileVault from './LocalFileVault';
 
 
+import {useScrollToTop} from './useScrollToTop';
+
 function Field({label,value,onChange,multiline=false,maxLength}:{label:string;value:string;onChange:(value:string)=>void;multiline?:boolean;maxLength?:number}) { return <View style={s.field}><Text style={s.label}>{label}</Text><TextInput placeholderTextColor={trade.secondary} accessibilityLabel={label} value={value} onChangeText={onChange} multiline={multiline} maxLength={maxLength} style={[s.input,multiline&&{minHeight:100}]} autoCorrect={false} autoCapitalize="none" /></View>; }
 export default function CompanyCatalogue({api,token,writable,expired,refreshCompany}:{api:ApiClient;token:string;writable:boolean;expired:()=>void;refreshCompany?:()=>void}) {
  const scrollRef=useRef<ComponentRef<typeof ScrollView>>(null);
@@ -21,6 +23,7 @@ export default function CompanyCatalogue({api,token,writable,expired,refreshComp
  const [brand,setBrand]=useState<Brand|null>(null),[brandName,setBrandName]=useState('');
  const [brandId,setBrandId]=useState<number|null>(null),[categoryId,setCategoryId]=useState<number|null>(null);
  const [selected,setSelected]=useState<OwnerProduct|null>(null),[form,setForm]=useState<ProductForm>(emptyProduct);
+ useScrollToTop(`${tab}:${selected?.id ?? ''}`, scrollRef);
  const [variant,setVariant]=useState<Variant|null>(null),[variantForm,setVariantForm]=useState({name:'',sku:'',attributes:'{}',active:true});
  const allowed=writable&&!busy;
  const association=data?.associations.find(item=>item.brand===brandId&&item.category===categoryId);

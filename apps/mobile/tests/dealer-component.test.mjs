@@ -29,7 +29,7 @@ function render({ role = 'BUSINESS', tab = 'Dashboard', profile = { status: 'rea
     native[name] = props => React.createElement(name === 'Pressable' ? 'button' : name === 'TextInput' ? 'input' : 'div', { disabled: props.disabled, 'aria-label': props.accessibilityLabel, ...(name === 'TextInput' ? { value: props.value, readOnly: true } : {}) }, props.children);
   }
   native.StyleSheet = { create: value => value };
-  const imports = { './trade-theme': theme, './Button':buttonModule(React,native,jsx),
+  const imports = {'./useScrollToTop': {useScrollToTop() {}}, './trade-theme': theme, './Button':buttonModule(React,native,jsx),
     'react-native-safe-area-context': {useSafeAreaInsets: () => ({bottom: 48})},
     './featureFlags': flags,
     './DealerActivity': {DealerActivity: () => React.createElement('div', {}, 'View orders and invoices')},

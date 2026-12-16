@@ -9,7 +9,7 @@ import {HistoryPage} from '../src/history-page.ts';
 import * as theme from '../src/trade-theme.ts';
 
 function compile(name,imports){
- imports = {'./trade-theme': theme, ...imports};
+ imports = {'./trade-theme': theme, './useScrollToTop': {useScrollToTop() {}}, ...imports};
  const source=fs.readFileSync(new URL('../src/'+name+'.tsx',import.meta.url),'utf8');
  const code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
  const module={exports:{}};new Function('require','module','exports',code)(key=>{if(!(key in imports))throw Error(key);return imports[key]},module,module.exports);return module.exports;
@@ -86,6 +86,7 @@ function workspace(kind,dealer,{empty=false}={}){
  const jsx=(type,props)=>({type,props:props??{}});
  const React={
   useCallback:fn=>fn,
+  useRef:current=>({current}),
   useState:initial=>{const i=index++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial;return[slots[i],value=>{slots[i]=typeof value==='function'?value(slots[i]):value}];},
   useEffect:(effect,deps)=>{const i=index++;if(!slots[i]||deps.some((x,n)=>x!==slots[i][n])){slots[i]=deps;effects.push(effect)}},
  };

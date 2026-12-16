@@ -1,5 +1,6 @@
 import {BrandMark} from './icons';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import {useScrollToTop} from './useScrollToTop';
 import {Button} from './Button';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiClient } from './api';
@@ -92,9 +93,11 @@ export default function AuthScreen({ api, done }: { api: ApiClient; done: (profi
       setError(`${created ? 'Your account was created. ' : pendingTokens.current ? 'Your profile could not be saved yet. ' : ''}${failure instanceof Error ? failure.message : 'Could not sign in. Try again.'}`);
     } finally { sending.current = false; setBusy(false); }
   }
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(`${creating}:${type ?? ''}:${requested}`, scroll);
   if (creating && !type) return <RoleSelectScreen choose={role => {setType(role); setProfileDraft({}); setError('');}}
     cancel={() => {setCreating(false); setError('');}} />;
-  return <View style={s.screen}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, {paddingBottom: bottom + 16}]}>
+  return <View style={s.screen}><ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content, {paddingBottom: bottom + 16}]}>
     <View style={s.card}>
     <View style={s.brandMark}><BrandMark size={26} color={trade.accent} /></View>
     <Text style={s.kicker}>{dealerSignup || registered === 'BUSINESS' ? 'DEALER ONBOARDING · STEP 1 OF 3' : 'YOUR SMARTTRADE ACCOUNT'}</Text>

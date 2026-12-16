@@ -12,6 +12,7 @@ import {HistoryPager} from './HistoryPager';
 import {useHistoryPage} from './useHistoryPage';
 import {useDebouncedSearch} from './useDebouncedSearch';
 import {useResource} from './useResource';
+import {useScrollToTop, type ScreenScrollRef} from './useScrollToTop';
 import {font, cardElevation, trade, tradeType} from './trade-theme';
 
 type Choice = {id: string; name: string; categories?: Brand['categories']};
@@ -55,8 +56,9 @@ function ChoiceCard({api, token, kind, choice, businessType, onPress}: {
   </Pressable>;
 }
 
-export default function DealerCatalogueBrowser({api, token, renderItems, scrollHandler, active = true, searchRequest, onSearchHandled}: {
+export default function DealerCatalogueBrowser({api, token, renderItems, screenScroll, scrollHandler, active = true, searchRequest, onSearchHandled}: {
   api: ApiClient; token: string; renderItems: (items: CatalogueItem[], layout: 'billing' | 'grid') => ReactNode;
+  screenScroll?: ScreenScrollRef;
   scrollHandler?: {current: ReturnType<typeof useCataloguePages>['onScroll'] | null};
   active?: boolean; searchRequest?: {text: string}; onSearchHandled?: () => void;
 }) {
@@ -108,6 +110,8 @@ export default function DealerCatalogueBrowser({api, token, renderItems, scrollH
   backRef.current = stepBack;
   const resultDepth = inResults ? (hasHierarchy && showProducts ? 2 : 1) : 0;
   const depth = Number(Boolean(businessType)) + resultDepth;
+  useScrollToTop([businessType, root?.kind, root?.choice.id, resultDepth, series, brand?.id, category?.id].join(':'),
+    screenScroll, active);
   const canGoBack = depth > 0;
   useEffect(() => {
     if (!active || !canGoBack) return;

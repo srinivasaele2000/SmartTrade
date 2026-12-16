@@ -1,6 +1,6 @@
 import {showAlert} from './platform-alert';
 import {font, cardElevation, trade, tradeType} from './trade-theme';
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState, type ComponentRef} from 'react';
 import {ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ArrowRight, FileText, Layers, Quote, Receipt, Search} from './icons';
@@ -9,6 +9,7 @@ import {istDateTime} from './india';
 import {fileSizeLabel, matchesOfflineDocument, offlineDocumentCategory, offlineDocumentTitle, type LocalFileStatus, type OfflineDocumentCategory} from './local-file-model';
 import {deleteLocalFile, offlineDocuments} from './local-files';
 import {openLocalPdf} from './open-local-pdf';
+import {useScrollToTop} from './useScrollToTop';
 
 const categories = {
   catalog: {title: 'Catalogues', label: 'Catalogue PDF', icon: FileText},
@@ -25,6 +26,8 @@ export default function OfflineDocumentsScreen({accountId, onFilesChanged}: {acc
   const [loadError, setLoadError] = useState(''), [actionError, setActionError] = useState('');
   const [category, setCategory] = useState<OfflineDocumentCategory>();
   const [query, setQuery] = useState('');
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(category ?? (query.trim() ? 'search' : 'categories'), scroll);
   const readVersion = useRef(0);
   const refresh = useCallback(async () => {
     const version = ++readVersion.current;
@@ -74,7 +77,7 @@ export default function OfflineDocumentsScreen({accountId, onFilesChanged}: {acc
   const showList = category !== undefined || Boolean(query.trim());
   const results = showList ? files.filter(file => (!category || offlineDocumentCategory(file) === category) &&
     matchesOfflineDocument(file, query)) : [];
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, {paddingBottom: Math.max(20, bottom + 8)}]}>
+  return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, {paddingBottom: Math.max(20, bottom + 8)}]}>
     <Text accessibilityRole="header" style={styles.title}>Offline Docs</Text>
     {loading && <ActivityIndicator accessibilityLabel="Loading offline documents" />}
     {loadError !== '' && <View style={styles.card}><Text style={{color: trade.ink}} accessibilityRole="alert">{loadError}</Text>

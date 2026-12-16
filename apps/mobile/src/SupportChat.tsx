@@ -59,7 +59,7 @@ export default function SupportChat({api, token}: {api: ApiClient; token: string
   const [error, setError] = useState('');
   const [revision, refresh] = useState(0);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const autoScroll = useRef(true);
+  const autoScroll = useRef(false);
   const poll = useCallback(async (signal: AbortSignal) => {
     try {
       const data = await api.get(base + 'thread/', signal, token) as Thread;
@@ -173,7 +173,12 @@ export default function SupportChat({api, token}: {api: ApiClient; token: string
   const messages = [...new Map([...older, ...(thread?.messages ?? [])].map(item => [item.id, item])).values()];
   return <View style={s.screen}>
     <ScrollView ref={scroll} style={s.screen} contentContainerStyle={s.timeline} keyboardShouldPersistTaps="handled"
-      onContentSizeChange={() => {if (autoScroll.current) scroll.current?.scrollToEnd({animated: false});}}>
+      onContentSizeChange={() => {
+        if (autoScroll.current) {
+          autoScroll.current = false;
+          scroll.current?.scrollToEnd({animated: false});
+        }
+      }}>
       {!thread && !error && <ActivityIndicator accessibilityLabel="Loading messages" />}
       {thread && messages.length === 0 && <Text style={s.meta}>Start a conversation with SmartTrade Support.</Text>}
       {(older.length === 0 ? thread?.next : more) && <Button variant="tertiary" title="Load older messages" disabled={busy} onPress={() => void olderMessages()} />}

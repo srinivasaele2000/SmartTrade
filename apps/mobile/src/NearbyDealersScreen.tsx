@@ -1,4 +1,5 @@
-import {useCallback, useState} from 'react';
+import {useCallback, useRef, useState, type ComponentRef} from 'react';
+import {useScrollToTop} from './useScrollToTop';
 import {ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Button} from './Button';
@@ -52,6 +53,8 @@ export default function NearbyDealersScreen({api, token, item, brand, category, 
   }, [api, token, item, selected, filters, radius, page]));
   const data = results.state.status === 'ready' ? results.state.data : null;
   const [branch, setBranch] = useState<Nearby>();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(branch ? `branch:${branch.id}` : 'nearby', scroll);
   const [branchPage, setBranchPage] = useState(1);
   const branchItems = useResource(useCallback(async signal => {
     if (!branch) return null;
@@ -62,7 +65,7 @@ export default function NearbyDealersScreen({api, token, item, brand, category, 
     enquire({listing: offer.listing, branch: dealer.id, branch_name: dealer.branch_name, dealer_name: dealer.business_name,
       product_name: offer.name, variant_sku: offer.sku, quantity: '1', requirement: ''});
   };
-  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, {paddingBottom: bottom + 12}]}>
+  return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, {paddingBottom: bottom + 12}]}>
     {branch ? <>
       <Button variant="tertiary" title="Back to nearby dealers" onPress={() => setBranch(undefined)} />
       <Text style={styles.title}>{branch.business_name} · {branch.branch_name}</Text>

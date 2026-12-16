@@ -1,5 +1,6 @@
 import {SHOW_DEALER_INCOMING_COMMERCIAL_MODULES} from './featureFlags';
 import {font, trade} from './trade-theme';
+import {useScrollToTop} from './useScrollToTop';
 import {Button} from './Button';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {DealerActivity} from './DealerActivity';
@@ -84,7 +85,7 @@ function Workspace({api, token, expired, onOpenOrders}: {api: ApiClient; token: 
   const allowedProduct = Boolean(selectedProduct && canChooseProduct(selectedProduct, grants));
   const editGrant = editing && grants.some(g => g.eligible && g.brand === editing.brand_id && g.company === editing.company_id);
   const branchEligible = selectedBranch?.active && selectedBranch.visibility_state === 'VISIBLE' && !selectedBranch.admin_hidden;
-  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: true }); }, [tab, branchId, branchForm === null, editing?.id, inventory === null]);
+  useScrollToTop([tab, branchId, branchForm === null, editing?.id, inventory === null].join(':'), scroll);
   async function editListing(item: OwnedListing) {
     setBusy('Loading listing branch'); setError(''); setInventory(null); setEditing(item);
     try {

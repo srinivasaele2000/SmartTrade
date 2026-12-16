@@ -56,6 +56,7 @@ function moduleWith(states, account = null, screen, scheme = 'light', flags = fe
     react: React, './Button': button, './CatalogueMedia': catalogueMedia, './india': indiaModule, './trade-theme': theme,
   })[name], cards, cards.exports);
   const imports = { './src/icons': icons, './src/platform-alert': {showAlert() {}}, './src/StickyBottomBar':{StickyBottomBar:({children})=>children}, 'react-native-safe-area-context':{SafeAreaProvider:({children})=>children, SafeAreaView:native.SafeAreaView, useSafeAreaInsets:()=>({bottom:48})}, './src/Button':button,
+    './src/useScrollToTop': {useScrollToTop() {}},
     './src/RoleIdentity': identity.exports,
     './src/featureFlags': flags,
     './src/CatalogueMedia': catalogueMedia,

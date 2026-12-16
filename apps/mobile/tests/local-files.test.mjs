@@ -110,6 +110,7 @@ test('offline screen starts with counts, drills down, searches across categories
     './Button': {Button: 'Button'},
     './india': india,
     './trade-theme': theme,
+    './useScrollToTop': {useScrollToTop() {}},
     './local-file-model': localModel,
     './platform-alert': {showAlert(_title, _message, buttons) {confirm = buttons.find(button => button.text === 'Remove').onPress;}},
   }).default;

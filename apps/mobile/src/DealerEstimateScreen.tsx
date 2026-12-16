@@ -26,6 +26,7 @@ import {customerPdfHtml} from './customer-estimate-pdf';
 import {font, trade, tradeType} from './trade-theme';
 import DealerCatalogueBrowser from './DealerCatalogueBrowser';
 import EstimateCataloguePicker from './EstimateCataloguePicker';
+import {useScrollToTop} from './useScrollToTop';
 
 const estimatesPath = '/dealers/estimates/';
 const billsPath = '/dealers/bills/';
@@ -84,6 +85,9 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   const loadEstimates = useCallback((page: number, signal: AbortSignal) => estimatePage<Estimate>(api, estimatesPath, page, token, signal), [api, token]);
   const [held, setHeld] = useState<CounterDraft[]>([]);
   const [cartId, setCartId] = useState(1);
+  const scrollRoute = tab === 'Estimate' ? `Estimate:${estimateListOnly ? 'list' : cartId}`
+    : tab === 'Bills' ? `Bills:${selectedBill?.id ?? 'list'}` : tab;
+  useScrollToTop(scrollRoute, estimateScroll, active);
   const nextCartId = useRef(2);
   const pendingDraftWrite = useRef(Promise.resolve());
   const draftStorageReady = useRef(false);
@@ -415,6 +419,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
       {error !== '' && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
       {message !== '' && tab !== 'Items' && <Text style={s.body} accessibilityLiveRegion="polite">{message}</Text>}
       {tab === 'General Items' && <GeneralItems api={api} token={token} items={items} initiallyAdding={addingGeneral} addRequest={tabRequest?.add ? tabRequest : undefined}
+        screenScroll={estimateScroll}
         disabled={busy} canAdd={!finalized} onQuantity={setGeneralQuantity}
         addAndOpen={item => {changeTab('Estimate'); setGeneralQuantity(item, Number(items.find(row => row.dealer_custom_item === item.id)?.quantity ?? 1));}}
         onArchive={id => {
@@ -422,7 +427,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
             setItems(current => current.filter(row => row.dealer_custom_item !== id)); setDirty(true);
           }
         }} />}
-      {tab === 'Items' && <DealerCatalogueBrowser scrollHandler={catalogueScrollHandler} api={api} token={token} searchRequest={searchRequest} onSearchHandled={onSearchHandled} active={active} renderItems={(catalogueItems, layout) => {
+      {tab === 'Items' && <DealerCatalogueBrowser screenScroll={estimateScroll} scrollHandler={catalogueScrollHandler} api={api} token={token} searchRequest={searchRequest} onSearchHandled={onSearchHandled} active={active} renderItems={(catalogueItems, layout) => {
         const render = (item: CatalogueItem) => {
           const line = items.find(row => row.product === item.id);
           const step = (delta: number) => {

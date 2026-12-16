@@ -8,6 +8,7 @@ import {inr} from './india';
 import {font, cardElevation, trade, tradeType} from './trade-theme';
 import {useHistoryPage} from './useHistoryPage';
 import {useDebouncedSearch} from './useDebouncedSearch';
+import {useScrollToTop, type ScreenScrollRef} from './useScrollToTop';
 
 const path = '/dealers/general-items/';
 const blank = {product_name: '', product_code: '', hsn_sac_code: '', list_price_per_unit: ''};
@@ -16,13 +17,15 @@ const fields = [
   ['hsn_sac_code', 'HSN / SAC code (optional)', 32], ['list_price_per_unit', 'List price per unit (₹)', 13],
 ] as const;
 
-export default function GeneralItems({api, token, items, initiallyAdding, addRequest, disabled, canAdd, onQuantity, addAndOpen, onArchive}: {
+export default function GeneralItems({api, token, items, initiallyAdding, addRequest, disabled, canAdd, onQuantity, addAndOpen, onArchive, screenScroll}: {
   api: ApiClient; token: string; items: EstimateLine[]; initiallyAdding: boolean; addRequest?: {tab: string; add?: boolean}; disabled: boolean; canAdd: boolean;
   onQuantity: (item: GeneralItem, quantity: number) => void; addAndOpen: (item: GeneralItem) => void;
   onArchive: (id: number) => void;
+  screenScroll?: ScreenScrollRef;
 }) {
   const [form, setForm] = useState<typeof blank | null>(initiallyAdding ? blank : null);
   const [editing, setEditing] = useState<number>();
+  useScrollToTop(form ? `form:${editing ?? 'new'}` : 'list', screenScroll);
   useEffect(() => {
     if (addRequest !== undefined) {setEditing(undefined); setForm(blank); setError('');}
   }, [addRequest]);

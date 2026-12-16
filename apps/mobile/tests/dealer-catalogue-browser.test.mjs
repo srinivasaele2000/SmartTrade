@@ -52,6 +52,7 @@ function fixture(platform = 'android', groups = []) {
     react, 'react-native': native, 'react/jsx-runtime': {jsx, jsxs: jsx, Fragment: 'fragment'},
     './icons': new Proxy({}, {get: () => 'Icon'}),
     './trade-theme': theme,
+    './useScrollToTop': {useScrollToTop() {}},
     './Button': {Button: props => jsx('Button', props)},
     './HistoryPager': {HistoryPager: props => jsx('HistoryPager', props)},
     './useResource': {useResource: () => ({state: {status: 'ready', data: resourceIndex++ === 0

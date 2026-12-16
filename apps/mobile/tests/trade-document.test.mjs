@@ -48,6 +48,7 @@ function estimateScreen(state, overrides = {}, api = {}) {
   }};
   const {default: Screen} = load('DealerEstimateScreen', {
     ...base, react, './counter-drafts': counters,
+    './useScrollToTop': {useScrollToTop() {}},
     './counter-draft-storage': {readCounterDrafts: async () => [], writeCounterDrafts: async () => {}},
     './TradeDocument': documents, './dealer-estimates': estimates, './customer-estimate-pdf': customerPdf,
     './platform-alert': {showAlert: (title, message) => assert.fail(title + ': ' + message)},
@@ -63,6 +64,59 @@ function estimateScreen(state, overrides = {}, api = {}) {
   });
   return () => {index = 0; return flatten(Screen({api, token: '', accountId: 1}));};
 }
+
+test('Catalog Items and Estimate reset their shared scroll position on navigation only', () => {
+  let offset = 0, previous;
+  const scroll = {current: {scrollTo(options) {
+    assert.deepEqual(options, {x: 0, y: 0, animated: false});
+    offset = options.y;
+  }}};
+  const {useScrollToTop} = load('useScrollToTop', {
+    'react-native': {Platform: {OS: 'android'}},
+    react: {useLayoutEffect(effect, deps) {
+      if (!previous || deps.some((value, index) => value !== previous[index])) effect();
+      previous = deps;
+    }},
+  }, '.ts');
+  const render = estimateScreen(['Items', false, [product]], {
+    './useScrollToTop': {useScrollToTop(route, ref, active) {
+      ref.current = scroll.current;
+      useScrollToTop(route, scroll, active);
+    }},
+  });
+  render();
+  offset = 820;
+  const view = render();
+  assert.equal(offset, 820);
+  view.find(node => node.props.title === 'View Estimate').props.onPress();
+  assert.ok(render().some(node => node.props.title === '+ Add Catalogue Item'));
+  assert.equal(offset, 0);
+  offset = 500;
+  const estimate = render();
+  assert.equal(offset, 500);
+  estimate.find(node => node.props.title === '+ Add Items').props.onPress();
+  render();
+  assert.equal(offset, 0);
+});
+
+test('the route scroll reset also clears the browser viewport and ignores hidden screens', () => {
+  const original = globalThis.window;
+  const calls = [];
+  globalThis.window = {scrollY: 250, scrollX: 0, scrollTo: options => calls.push(options)};
+  try {
+    const {useScrollToTop} = load('useScrollToTop', {
+      'react-native': {Platform: {OS: 'web'}},
+      react: {useLayoutEffect: effect => effect()},
+    }, '.ts');
+    useScrollToTop('Catalog Items', undefined, false);
+    assert.deepEqual(calls, []);
+    for (const route of ['calculator', 'offline-documents', 'support', 'account', 'detail:42']) useScrollToTop(route);
+    assert.deepEqual(calls, Array(5).fill({top: 0, left: 0, behavior: 'auto'}));
+  } finally {
+    if (original === undefined) delete globalThis.window;
+    else globalThis.window = original;
+  }
+});
 
 test('the catalogue picker adds to the blank estimate, preserves edited net rate, and saves on Done', async () => {
   const posts = [];
