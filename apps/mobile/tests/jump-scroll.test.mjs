@@ -4,7 +4,7 @@ import test from 'node:test';
 import ts from 'typescript';
 import * as theme from '../src/trade-theme.ts';
 
-test('jump controls track viewport overflow and animate the active ScrollView to both ends', () => {
+test('jump controls float above a full-width ScrollView and animate to both ends', () => {
   let slot, scrollEvents = 0;
   const state = [], refs = [], calls = [];
   const source = readFileSync(new URL('../src/JumpScrollView.tsx', import.meta.url), 'utf8');
@@ -34,20 +34,26 @@ test('jump controls track viewport overflow and animate the active ScrollView to
   const render = () => {
     slot = 0;
     const tree = exports.JumpScrollView({scrollRef, onScroll: () => {scrollEvents++;}});
-    const [scroller, buttons] = tree.props.children;
-    return {scroller, buttons: buttons && buttons.props.children};
+    const [scroller, overlay] = tree.props.children;
+    return {scroller, overlay, buttons: overlay && overlay.props.children};
   };
   const {scroller} = render();
   scroller.props.onLayout({nativeEvent: {layout: {height: 400}}});
   scroller.props.onContentSizeChange(360, 380);
   assert.equal(render().buttons, false);
   scroller.props.onContentSizeChange(360, 1000);
-  let [top, bottom] = render().buttons;
+  const overflowing = render();
+  assert.equal(overflowing.overlay.props.pointerEvents, 'box-none');
+  assert.deepEqual(overflowing.overlay.props.style, {position: 'absolute', right: 12, bottom: 12, gap: 8});
+  assert.deepEqual(overflowing.scroller.props.style.flat().filter(Boolean), [{flex: 1, minHeight: 0}]);
+  let [top, bottom] = overflowing.buttons;
   assert.equal(top.props.disabled, true);
+  assert.equal(top.props.pointerEvents, 'none');
   bottom.props.onPress();
   scroller.props.onScroll({nativeEvent: {contentOffset: {y: 600}}});
   [top, bottom] = render().buttons;
   assert.equal(bottom.props.disabled, true);
+  assert.equal(bottom.props.pointerEvents, 'none');
   top.props.onPress();
   assert.deepEqual(calls, [['bottom', {animated: true}], ['top', {x: 0, y: 0, animated: true}]]);
   assert.equal(scrollEvents, 1);

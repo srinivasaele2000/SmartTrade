@@ -22,7 +22,7 @@ export function JumpScrollView({scrollRef, onScroll, onContentSizeChange, onLayo
   }
 
   return <View style={styles.viewport}>
-    <ScrollView {...props} ref={scroll} style={[styles.scroll, edges.overflow && styles.clearance, style]}
+    <ScrollView {...props} ref={scroll} style={[styles.scroll, style]}
       scrollEventThrottle={props.scrollEventThrottle ?? 32}
       onLayout={event => {
         metrics.current.height = event.nativeEvent.layout.height;
@@ -39,13 +39,15 @@ export function JumpScrollView({scrollRef, onScroll, onContentSizeChange, onLayo
         updateEdges();
         onScroll?.(event);
       }} />
-    {edges.overflow && <View style={styles.controls}>
+    {edges.overflow && <View pointerEvents="box-none" style={styles.controls}>
       <Pressable accessibilityRole="button" accessibilityLabel="Scroll to top" accessibilityState={{disabled: !edges.top}}
-        disabled={!edges.top} onPress={() => scroll.current?.scrollTo({x: 0, y: 0, animated: true})}
-        style={[styles.button, !edges.top && styles.muted]}><ArrowUp size={19} color={trade.onChrome} /></Pressable>
+        disabled={!edges.top} pointerEvents={edges.top ? 'auto' : 'none'}
+        onPress={() => scroll.current?.scrollTo({x: 0, y: 0, animated: true})}
+        style={[styles.button, !edges.top && styles.muted]}><ArrowUp size={18} color={trade.chrome} /></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel="Scroll to bottom" accessibilityState={{disabled: !edges.bottom}}
-        disabled={!edges.bottom} onPress={() => scroll.current?.scrollToEnd({animated: true})}
-        style={[styles.button, !edges.bottom && styles.muted]}><ArrowDown size={19} color={trade.onChrome} /></Pressable>
+        disabled={!edges.bottom} pointerEvents={edges.bottom ? 'auto' : 'none'}
+        onPress={() => scroll.current?.scrollToEnd({animated: true})}
+        style={[styles.button, !edges.bottom && styles.muted]}><ArrowDown size={18} color={trade.chrome} /></Pressable>
     </View>}
   </View>;
 }
@@ -53,9 +55,9 @@ export function JumpScrollView({scrollRef, onScroll, onContentSizeChange, onLayo
 const styles = StyleSheet.create({
   viewport: {flex: 1, minHeight: 0, minWidth: 0},
   scroll: {flex: 1, minHeight: 0},
-  clearance: {marginRight: 48},
-  controls: {position: 'absolute', right: 5, bottom: 8, gap: 6},
-  button: {minWidth: 38, minHeight: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: 'rgba(27, 33, 41, 0.92)', ...cardElevation},
+  // The viewport ends above the footer and bottom tabs, which are laid out separately.
+  controls: {position: 'absolute', right: 12, bottom: 12, gap: 8},
+  button: {width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: trade.border, backgroundColor: 'rgba(255, 255, 255, 0.92)', ...cardElevation},
   muted: {opacity: 0.45},
 });
