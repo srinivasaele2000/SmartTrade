@@ -49,6 +49,7 @@ function estimateScreen(state, overrides = {}, api = {}) {
   const {default: Screen} = load('DealerEstimateScreen', {
     ...base, react, './counter-drafts': counters,
     './useScrollToTop': {useScrollToTop() {}},
+    './JumpScrollView': {JumpScrollView: 'JumpScrollView'},
     './counter-draft-storage': {readCounterDrafts: async () => [], writeCounterDrafts: async () => {}},
     './TradeDocument': documents, './dealer-estimates': estimates, './customer-estimate-pdf': customerPdf,
     './platform-alert': {showAlert: (title, message) => assert.fail(title + ': ' + message)},

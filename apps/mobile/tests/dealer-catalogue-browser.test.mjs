@@ -53,6 +53,7 @@ function fixture(platform = 'android', groups = []) {
     './icons': new Proxy({}, {get: () => 'Icon'}),
     './trade-theme': theme,
     './useScrollToTop': {useScrollToTop() {}},
+    './JumpScrollView': {JumpScrollView: 'JumpScrollView'},
     './Button': {Button: props => jsx('Button', props)},
     './HistoryPager': {HistoryPager: props => jsx('HistoryPager', props)},
     './useResource': {useResource: () => ({state: {status: 'ready', data: resourceIndex++ === 0
@@ -111,6 +112,7 @@ function fixture(platform = 'android', groups = []) {
   }
   return {
     refresh, requests, effects,
+    scrollRegion: () => nodes.find(node => node.type === 'JumpScrollView'),
     async openElectrical() {
       await refresh();
       nodes.find(node => node.props?.accessibilityLabel === 'Browse Electrical').props.onPress();
@@ -186,11 +188,20 @@ test('category drill-down scopes brands and the back button resets filters', asy
   assert.ok(app.get('Browse Switchgear'));
 });
 
-test('typing on landing searches all catalogue items without a card selection', async () => {
+test('catalogue search stays outside the scrolling list on landing and in product results', async () => {
   const app = fixture();
+  function containsSearch(node) {
+    if (Array.isArray(node)) return node.some(containsSearch);
+    return node?.props?.accessibilityLabel === 'Search catalogue items' ||
+      Boolean(node?.props?.children && containsSearch(node.props.children));
+  }
   await app.refresh();
+  assert.ok(app.scrollRegion());
+  assert.equal(containsSearch(app.scrollRegion()), false);
   app.get('Search catalogue items').props.onChangeText('cable');
   await app.refresh();
+  assert.ok(app.get('Search catalogue items'));
+  assert.equal(containsSearch(app.scrollRegion()), false);
   assert.deepEqual(app.products(), ['Other cable']);
   const params = new URL(app.requests.at(-1), 'http://example.test').searchParams;
   assert.equal(params.get('search'), 'cable');

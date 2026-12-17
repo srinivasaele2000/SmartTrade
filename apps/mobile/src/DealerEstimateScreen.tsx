@@ -2,7 +2,7 @@ import {counterDraftLabel, hasCounterDetails, type CounterDraft} from './counter
 import {readCounterDrafts, writeCounterDrafts} from './counter-draft-storage';
 import {showAlert} from './platform-alert';
 import {useCallback, useEffect, useRef, useState, type ComponentRef} from 'react';
-import {ActivityIndicator, KeyboardAvoidingView, Platform, Share, Modal, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputFocusEvent, type NativeScrollEvent, type NativeSyntheticEvent} from 'react-native';
+import {ActivityIndicator, KeyboardAvoidingView, Platform, Share, Modal, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type TextInputFocusEvent} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import * as Sharing from 'expo-sharing';
 import * as Clipboard from 'expo-clipboard';
@@ -13,6 +13,7 @@ import {DocumentHeader, DocumentLedgerRow, DocumentTable, DocumentTotals} from '
 import {Button} from './Button';
 import {CatalogueGrid, ProductBillingRow, ProductGridCard} from './CatalogueBrowseCards';
 import {onboardingStyles as s} from './DealerWorkerContactsScreen';
+import {JumpScrollView} from './JumpScrollView';
 import {StickyBottomBar} from './StickyBottomBar';
 import {type ApiClient} from './api';
 import {inr, istDateTime, indianMobileDigits, displayIndianMobile} from './india';
@@ -79,7 +80,6 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   const [pending, setPending] = useState<CatalogueItem>();
   const [quantity, setQuantity] = useState('');
   const [cataloguePicker, setCataloguePicker] = useState<'open' | 'changed'>();
-  const catalogueScrollHandler = useRef<((event: NativeSyntheticEvent<NativeScrollEvent>) => void) | null>(null);
   const estimateScroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const quantityInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
@@ -420,24 +420,10 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   }
 
   return <View style={s.screen}>
-    <ScrollView ref={estimateScroll} onScroll={tab === 'Items' && active ? event => catalogueScrollHandler.current?.(event) : undefined} scrollEventThrottle={32} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={[s.content, tab === 'Estimate' && itemStyles.estimateContent]}>
-      {!desktop && tab === 'Items' && <View style={itemStyles.shortcut}>
-        <Button variant="secondary" compact icon="plus" title="General Item" disabled={busy}
-          onPress={() => {changeTab('General Items'); setAddingGeneral(true);}} />
-      </View>}
-      {error !== '' && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
-      {message !== '' && tab !== 'Items' && (tab !== 'Estimate' || estimateListOnly) &&
-        <Text style={s.body} accessibilityLiveRegion="polite">{message}</Text>}
-      {tab === 'General Items' && <GeneralItems api={api} token={token} items={items} initiallyAdding={addingGeneral} addRequest={tabRequest?.add ? tabRequest : undefined}
-        screenScroll={estimateScroll}
-        disabled={busy} canAdd={!finalized} onQuantity={setGeneralQuantity}
-        addAndOpen={item => {changeTab('Estimate'); setGeneralQuantity(item, Number(items.find(row => row.dealer_custom_item === item.id)?.quantity ?? 1));}}
-        onArchive={id => {
-          if (!saved?.items.some(row => row.dealer_custom_item === id) && items.some(row => row.dealer_custom_item === id)) {
-            setItems(current => current.filter(row => row.dealer_custom_item !== id)); setDirty(true);
-          }
-        }} />}
-      {tab === 'Items' && <DealerCatalogueBrowser screenScroll={estimateScroll} scrollHandler={catalogueScrollHandler} api={api} token={token} searchRequest={searchRequest} onSearchHandled={onSearchHandled} active={active} renderItems={(catalogueItems, layout) => {
+    {tab === 'Items' ? <DealerCatalogueBrowser screenScroll={estimateScroll} intro={<>{!desktop && <View style={itemStyles.shortcut}>
+      <Button variant="secondary" compact icon="plus" title="General Item" disabled={busy}
+        onPress={() => {changeTab('General Items'); setAddingGeneral(true);}} />
+    </View>}{error !== '' && <Text style={s.error} accessibilityRole="alert">{error}</Text>}</>} api={api} token={token} searchRequest={searchRequest} onSearchHandled={onSearchHandled} active={active} renderItems={(catalogueItems, layout) => {
         const render = (item: CatalogueItem) => {
           const line = items.find(row => row.product === item.id);
           const step = (delta: number) => {
@@ -468,7 +454,21 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
         return layout === 'billing'
           ? <View accessibilityLabel="Catalogue billing rows">{catalogueItems.map(item => <View key={item.id}>{render(item)}</View>)}</View>
           : <CatalogueGrid label="Catalogue products" items={catalogueItems} render={render} />;
-      }} />}
+      }} /> :
+    <JumpScrollView scrollRef={estimateScroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      contentContainerStyle={[s.content, tab === 'Estimate' && itemStyles.estimateContent]}>
+      {error !== '' && <Text style={s.error} accessibilityRole="alert">{error}</Text>}
+      {message !== '' && (tab !== 'Estimate' || estimateListOnly) &&
+        <Text style={s.body} accessibilityLiveRegion="polite">{message}</Text>}
+      {tab === 'General Items' && <GeneralItems api={api} token={token} items={items} initiallyAdding={addingGeneral} addRequest={tabRequest?.add ? tabRequest : undefined}
+        screenScroll={estimateScroll}
+        disabled={busy} canAdd={!finalized} onQuantity={setGeneralQuantity}
+        addAndOpen={item => {changeTab('Estimate'); setGeneralQuantity(item, Number(items.find(row => row.dealer_custom_item === item.id)?.quantity ?? 1));}}
+        onArchive={id => {
+          if (!saved?.items.some(row => row.dealer_custom_item === id) && items.some(row => row.dealer_custom_item === id)) {
+            setItems(current => current.filter(row => row.dealer_custom_item !== id)); setDirty(true);
+          }
+        }} />}
       {tab === 'Estimate' && <>
         {renderDraftSwitcher()}
         <View style={itemStyles.actions}>
@@ -690,7 +690,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
             onPress={() => {setSelectedBill(bill); setError(''); setMessage('');}} />)}
         <HistoryPager {...bills} disabled={busy} />
       </>)}
-    </ScrollView>
+    </JumpScrollView>}
     {active && tab === 'Estimate' && cataloguePicker && <EstimateCataloguePicker api={api} token={token} items={items}
       onAdjust={adjustPickerItem} onClose={closeCataloguePicker} />}
     {active && pending && <Modal visible transparent animationType="slide" onRequestClose={() => setPending(undefined)}

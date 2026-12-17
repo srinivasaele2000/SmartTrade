@@ -13,6 +13,7 @@ import {useHistoryPage} from './useHistoryPage';
 import {useDebouncedSearch} from './useDebouncedSearch';
 import {useResource} from './useResource';
 import {useScrollToTop, type ScreenScrollRef} from './useScrollToTop';
+import {JumpScrollView} from './JumpScrollView';
 import {DistributorLink} from './DistributorContact';
 import {font, cardElevation, trade, tradeType} from './trade-theme';
 
@@ -57,10 +58,10 @@ function ChoiceCard({api, token, kind, choice, businessType, onPress}: {
   </Pressable>;
 }
 
-export default function DealerCatalogueBrowser({api, token, renderItems, screenScroll, scrollHandler, active = true, searchRequest, onSearchHandled}: {
+export default function DealerCatalogueBrowser({api, token, renderItems, screenScroll, intro, active = true, searchRequest, onSearchHandled}: {
   api: ApiClient; token: string; renderItems: (items: CatalogueItem[], layout: 'billing' | 'grid') => ReactNode;
   screenScroll?: ScreenScrollRef;
-  scrollHandler?: {current: ReturnType<typeof useCataloguePages>['onScroll'] | null};
+  intro?: ReactNode;
   active?: boolean; searchRequest?: {text: string}; onSearchHandled?: () => void;
 }) {
   const search = useDebouncedSearch();
@@ -85,7 +86,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
   }, [api, token, root, businessType]));
   const groups = facets.state.status === 'ready' ? facets.state.data.sub_categories ?? [] : [];
   const hasHierarchy = groups.length > 0;
-  const showSubCategories = Boolean(root && hasHierarchy && !showProducts);
+  const showSubCategories = Boolean(root && hasHierarchy && !showProducts && !search.text.trim());
   const waitingForFacets = Boolean(root && facets.state.status !== 'ready');
   const inResults = Boolean(browseAll || brand || category || search.text.trim());
   const marker = useRef('smarttrade-catalogue-' + Math.random().toString(36).slice(2));
@@ -164,16 +165,11 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
   if (series) params.set('sub_category', series);
   if (businessType) params.set('business_type', businessType);
   const itemQuery = params.toString();
-  const showGrid = inResults && !waitingForFacets && !showSubCategories;
+  const showGrid = inResults && (!waitingForFacets || Boolean(search.text.trim())) && !showSubCategories;
   const loadItems = useCallback((page: number, signal: AbortSignal) =>
     estimatePage<CatalogueItem>(api, '/catalogue/items/?' + itemQuery, page, token, signal),
   [api, token, itemQuery]);
   const products = useCataloguePages(loadItems, active && showGrid && !search.pending);
-  useEffect(() => {
-    if (!scrollHandler || !active || !showGrid || search.pending) return;
-    scrollHandler.current = products.onScroll;
-    return () => {scrollHandler.current = null;};
-  }, [scrollHandler, active, showGrid, search.pending, products.onScroll]);
   const loadBrands = useCallback(async (page: number, signal: AbortSignal) => ({
     ...(businessType ? await api.brands({scope: 'dealer_priced', category: category?.id, business_type: businessType}, page, signal, token) : emptyPage),
     businessType,
@@ -192,7 +188,18 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
   const categoryChoices = brand?.categories ?? scopedCategories?.results.filter(value => value.active) ?? [];
   const heading = [brand?.name, category?.name, groups.find(group => group.id === series)?.name].filter(Boolean).join(' · ') || (search.text.trim() ? 'Search results' : 'All catalog items');
 
-  return <View style={styles.container}>
+  return <View style={styles.viewport}>
+    <View style={styles.searchHeader}><View style={styles.search}><Search size={18} color={trade.accent} />
+      <TextInput placeholderTextColor={trade.secondary} accessibilityLabel="Search catalogue items" placeholder={series ? 'Search this sub-category' : brand ? 'Search this brand by name, code or HSN' : category ? 'Search this category' : 'Search all items by name, code, HSN or brand'}
+        style={styles.input} value={search.text} onChangeText={search.change}
+        autoCorrect={false} returnKeyType="search" onSubmitEditing={search.submit} />
+      {!!search.text && <Button variant="tertiary" compact icon="close" gridIconOnly title="×" accessibilityLabel="Clear item search" onPress={() => search.change('')} />}
+      <Button variant="primary" compact title="Search" onPress={search.submit} />
+    </View></View>
+    <JumpScrollView scrollRef={screenScroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+      onScroll={active && showGrid && !search.pending ? products.onScroll : undefined}
+      contentContainerStyle={styles.container}>
+    {intro}
     {inResults && <View style={[styles.heading, styles.resultHeading]}>
       <Button variant="tertiary" icon="back" title={resultDepth === 2 ? `Back to ${root?.choice.name} Sub-Categories` : business ? 'Back to Brands & Categories' : 'All Business Types'} onPress={back} />
       <Text style={tradeType.meta}>{['Catalog', business?.name, root?.choice.name, series && groups.find(group => group.id === series)?.name].filter(Boolean).join(' › ')}</Text>
@@ -201,13 +208,6 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
       {showGrid && !search.pending && products.state.status === 'ready' && <Text style={tradeType.meta} accessibilityLiveRegion="polite">
         {products.state.data.count} matching items
       </Text>}
-    </View>}
-    {!showSubCategories && !waitingForFacets && <View style={styles.search}><Search size={18} color={trade.accent} />
-      <TextInput placeholderTextColor={trade.secondary} accessibilityLabel="Search catalogue items" placeholder={series ? 'Search this sub-category' : brand ? 'Search this brand by name, code or HSN' : category ? 'Search this category' : 'Search all items by name, code, HSN or brand'}
-        style={styles.input} value={search.text} onChangeText={search.change}
-        autoCorrect={false} returnKeyType="search" onSubmitEditing={search.submit} />
-      {!!search.text && <Button variant="tertiary" compact icon="close" gridIconOnly title="×" accessibilityLabel="Clear item search" onPress={() => search.change('')} />}
-      <Button variant="primary" compact title="Search" onPress={search.submit} />
     </View>}
     {!inResults && !business ? <>
       <Text accessibilityRole="header" style={tradeType.section}>Business Types</Text>
@@ -249,7 +249,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
         return <ChoiceCard api={api} token={token} kind="category" choice={choice} businessType={business.id} onPress={() => selectRoot('category', choice)} />;
       }} />
       <HistoryPager {...categories} />
-    </> : waitingForFacets ? (facets.state.status === 'error'
+    </> : waitingForFacets && !showGrid ? (facets.state.status === 'error'
       ? <><Text style={{color: trade.ink}} accessibilityRole="alert">{facets.state.message}</Text><Button variant="secondary" title="Retry sub-categories" onPress={facets.retry} /></>
       : <ActivityIndicator accessibilityLabel="Loading sub-categories" />)
     : showSubCategories && facets.state.status === 'ready' ? <>
@@ -296,13 +296,16 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
         : <Text style={{color: trade.ink}}>No catalogue items match these filters. Try another search or clear the category.</Text>}
       {!search.pending && <CatalogueListFooter list={products} />}
     </>}
+    </JumpScrollView>
   </View>;
 }
 
 const styles = StyleSheet.create({
   businessCards: {flexDirection: 'row', gap: 12, width: '100%', maxWidth: 680},
   businessCard: {minWidth: 0, minHeight: 128, padding: 14, gap: 10},
-  container: {gap: 12, maxWidth: 1440, width: '100%', alignSelf: 'center'},
+  viewport: {flex: 1, minHeight: 0},
+  searchHeader: {backgroundColor: trade.surface, borderBottomWidth: 1, borderColor: trade.border, padding: trade.gutter},
+  container: {padding: trade.gutter, gap: 12, maxWidth: 1440, width: '100%', alignSelf: 'center'},
   heading: {gap: 8, alignItems: 'flex-start'},
   resultHeading: {backgroundColor: trade.surface, padding: 12, borderRadius: 14, borderLeftWidth: 3, borderLeftColor: trade.accent},
   search: {flexDirection: 'row', alignItems: 'center', gap: 8, padding: 7, paddingLeft: 12,

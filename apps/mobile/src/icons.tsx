@@ -14,6 +14,8 @@ function material(name: ComponentProps<typeof MaterialCommunityIcons>['name']): 
 }
 
 export const ArrowLeft = ion('arrow-back');
+export const ArrowUp = ion('arrow-up');
+export const ArrowDown = ion('arrow-down');
 export const ArrowRight = ion('chevron-forward');
 export const Check = ion('checkmark');
 export const CheckedBox = ion('checkbox-outline');

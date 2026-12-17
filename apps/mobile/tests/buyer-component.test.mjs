@@ -59,6 +59,7 @@ function moduleWith(states, account = null, screen, scheme = 'light', flags = fe
     './src/DealerDistributorsScreen': {default: () => React.createElement('div', {}, 'Distributor directory')},
     './src/DistributorContact': {DistributorLink: () => null},
     './src/useScrollToTop': {useScrollToTop() {}},
+    './src/JumpScrollView': {JumpScrollView: native.ScrollView},
     './src/RoleIdentity': identity.exports,
     './src/featureFlags': flags,
     './src/CatalogueMedia': catalogueMedia,

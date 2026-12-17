@@ -78,6 +78,7 @@ test('dealer directory loads searchable contacts and renders all tagged brands',
       return {state: data ? {status: 'ready', data} : {status: 'loading'}};
     }},
     './DistributorContact': {DistributorCard}, './CatalogueListFooter': {CatalogueListFooter: () => null},
+    './JumpScrollView': {JumpScrollView: 'JumpScrollView'},
   });
   const render = () => flatten(Screen({api: client, token: 'dealer'}));
   assert.ok(render().some(node => node.props?.accessibilityLabel === 'Loading distributors'));

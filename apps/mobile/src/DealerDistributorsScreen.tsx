@@ -1,5 +1,6 @@
+import {JumpScrollView} from './JumpScrollView';
 import {useCallback} from 'react';
-import {ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {ActivityIndicator, StyleSheet, Text, TextInput, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {ApiClient} from './api';
 import {Button} from './Button';
@@ -16,7 +17,7 @@ export default function DealerDistributorsScreen({api, token}: {api: ApiClient; 
   const load = useCallback((page: number, signal: AbortSignal) => api.distributors(search.query, page, signal, token),
     [api, search.query, token]);
   const list = useCataloguePages(load, !search.pending);
-  return <ScrollView keyboardShouldPersistTaps="handled" onScroll={list.onScroll} scrollEventThrottle={32}
+  return <JumpScrollView keyboardShouldPersistTaps="handled" onScroll={list.onScroll} scrollEventThrottle={32}
     contentContainerStyle={[styles.content, {paddingBottom: Math.max(20, bottom + 8)}]}>
     <Text accessibilityRole="header" style={tradeType.title}>Distributors</Text>
     <View style={styles.search}><Search size={18} color={trade.accent} />
@@ -32,7 +33,7 @@ export default function DealerDistributorsScreen({api, token}: {api: ApiClient; 
       </> : !list.state.data.results.length ? <Text style={tradeType.meta}>No distributors match this search.</Text>
       : list.state.data.results.map(row => <DistributorCard key={row.id} contact={row} brands={row.brands} />)}
     {!search.pending && <CatalogueListFooter list={list} />}
-  </ScrollView>;
+  </JumpScrollView>;
 }
 
 const styles = StyleSheet.create({

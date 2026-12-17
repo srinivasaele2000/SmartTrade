@@ -1,3 +1,4 @@
+import {JumpScrollView} from './JumpScrollView';
 import {showAlert} from './platform-alert';
 import {font, cardElevation, trade, tradeType} from './trade-theme';
 import {useCallback, useEffect, useRef, useState, type ComponentRef} from 'react';
@@ -77,7 +78,7 @@ export default function OfflineDocumentsScreen({accountId, onFilesChanged}: {acc
   const showList = category !== undefined || Boolean(query.trim());
   const results = showList ? files.filter(file => (!category || offlineDocumentCategory(file) === category) &&
     matchesOfflineDocument(file, query)) : [];
-  return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, {paddingBottom: Math.max(20, bottom + 8)}]}>
+  return <JumpScrollView scrollRef={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, {paddingBottom: Math.max(20, bottom + 8)}]}>
     <Text accessibilityRole="header" style={styles.title}>Offline Docs</Text>
     {loading && <ActivityIndicator accessibilityLabel="Loading offline documents" />}
     {loadError !== '' && <View style={styles.card}><Text style={{color: trade.ink}} accessibilityRole="alert">{loadError}</Text>
@@ -135,7 +136,7 @@ export default function OfflineDocumentsScreen({accountId, onFilesChanged}: {acc
         </View>
       </View>)}
     </>}
-  </ScrollView>;
+  </JumpScrollView>;
 }
 
 const styles = StyleSheet.create({

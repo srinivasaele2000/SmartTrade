@@ -1,3 +1,4 @@
+import {JumpScrollView} from './src/JumpScrollView';
 import DealerDistributorsScreen from './src/DealerDistributorsScreen';
 import {DistributorLink} from './src/DistributorContact';
 import DealerCalculatorScreen from './src/DealerCalculatorScreen';
@@ -160,7 +161,7 @@ export function CatalogueScreen({open, active = true, nearby, openSupport}: {ope
       setFilters({category: String(banner.target_category_id)});
     }
   };
-  return <ScrollView ref={scroll} onScroll={dealer ? dealerProducts.onScroll : undefined} scrollEventThrottle={32} stickyHeaderIndices={banners.length ? [1] : [0]} keyboardShouldPersistTaps="handled"
+  return <JumpScrollView scrollRef={scroll} onScroll={dealer ? dealerProducts.onScroll : undefined} scrollEventThrottle={32} stickyHeaderIndices={banners.length ? [1] : [0]} keyboardShouldPersistTaps="handled"
     refreshControl={dealerToken ? <RefreshControl refreshing={bannerFeed.state?.status === 'loading'}
       onRefresh={() => {refreshBanners(); products.retry();}} /> : undefined}
     contentContainerStyle={{paddingBottom: Math.max(20, bottom + 8)}}>
@@ -238,7 +239,7 @@ export function CatalogueScreen({open, active = true, nearby, openSupport}: {ope
         {dealer ? <CatalogueListFooter list={dealerProducts} /> : <Pager page={page} {...productPage} onPage={setPage} />}
       </>}
     </View>
-  </ScrollView>;
+  </JumpScrollView>;
 }
 
 export function ProductScreen({ id, findDealers, nearby }: { id: number; findDealers: (product: Product, variant: number | null) => void; nearby?: () => void }) {

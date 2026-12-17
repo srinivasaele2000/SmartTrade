@@ -1,5 +1,6 @@
+import {JumpScrollView} from './JumpScrollView';
 import {useCallback, useState} from 'react';
-import {ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
+import {ActivityIndicator, StyleSheet, Text, TextInput, View} from 'react-native';
 import type {ApiClient, Page} from './api';
 import {resolveApiFileUrl} from './api-file-url';
 import {Button} from './Button';
@@ -64,7 +65,7 @@ export default function DealerVaultScreen({api, token, accountId, files, onFiles
   }
 
   const state = catalogues.state;
-  return <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+  return <JumpScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <Text accessibilityRole="header" style={tradeType.title}>Brand catalogues</Text>
     <View style={styles.toolbar}>
       <TextInput accessibilityLabel="Filter catalogues by brand" placeholder="Filter by brand"
@@ -101,7 +102,7 @@ export default function DealerVaultScreen({api, token, accountId, files, onFiles
       })}
       <HistoryPager {...catalogues} />
     </>}
-  </ScrollView>;
+  </JumpScrollView>;
 }
 
 const styles = StyleSheet.create({
