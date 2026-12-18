@@ -418,6 +418,37 @@ test('+ New Estimate saves the current counter draft before clearing it and also
   assert.equal(requests.length, 1);
 });
 
+test('Net Rate can be cleared and retyped from a four-decimal catalogue price', async () => {
+  const line = {...product, unit_price: '31.0000', quantity: '5.000'};
+  let payload;
+  const render = estimateScreen(['Estimate', false, [line]], {
+    './useHistoryPage': {useHistoryPage: () => ({state: {status: 'ready', data: {results: []}}, refresh() {}})},
+    'expo-print': {printToFileAsync: async () => ({uri: 'file:///estimate.pdf'})},
+    './local-files': {saveOfflineEstimate: async () => {}},
+  }, {post: async (_path, body) => {
+    payload = body;
+    return {...body, id: 31, items: [{...line, ...body.items[0], net_unit_rate: '25.5000', line_total: '127.50'}],
+      totals: {total_amount: '127.50', taxable_amount: '127.50'}};
+  }});
+  const input = label => render().find(node => node.props.accessibilityLabel === label + ' for ' + line.product_name).props;
+  assert.equal(input('Net Rate (₹)').value, '31.00');
+  assert.equal(input('Net Rate (₹)').editable, true);
+  input('Net Rate (₹)').onFocus({nativeEvent: {}});
+  for (const value of ['31.0', '31.', '3', '', '2', '25', '25.', '25.5', '25.50']) {
+    input('Net Rate (₹)').onChangeText(value);
+    assert.equal(input('Net Rate (₹)').value, value);
+  }
+  assert.equal(input('Discount').value, '5.50');
+  assert.match(text(render()), /Grand Total ₹127\.50/);
+  assert.ok(text(render()).split('₹127.50').length >= 3);
+  input('Net Rate (₹)').onBlur();
+  await render().find(node => node.props.title === 'Save Estimate').props.onPress();
+  assert.equal(payload.status, 'SHARED');
+  assert.equal(payload.items[0].quantity, '5.000');
+  assert.equal(payload.items[0].net_rate_override, '25.50');
+  assert.match(text(render()), /Net Rate \(₹\) ₹25\.50/);
+});
+
 test('Net Rate edits sync the discount, total, finalize payload and customer PDF', async () => {
   const line = {...product, unit_price: '38050', quantity: '2'};
   let payload;

@@ -88,6 +88,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   const loadEstimates = useCallback((page: number, signal: AbortSignal) => estimatePage<Estimate>(api, estimatesPath, page, token, signal), [api, token]);
   const [held, setHeld] = useState<CounterDraft[]>([]);
   const [cartId, setCartId] = useState(1);
+  const [netRateDraft, setNetRateDraft] = useState<{id: number; text: string}>();
   const scrollRoute = tab === 'Estimate' ? `Estimate:${estimateListOnly ? 'list' : cartId}`
     : tab === 'Bills' ? `Bills:${selectedBill?.id ?? 'list'}` : tab;
   useScrollToTop(scrollRoute, estimateScroll, active);
@@ -141,6 +142,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   const openCart = occupied && !finalized && (saved?.status !== 'SHARED' || dirty);
 
   function openCounterDraft(draft: CounterDraft) {
+    setNetRateDraft(undefined);
     setCartId(draft.id);
     setItems(draft.items); setCustomer(draft.customer); setMobile(draft.mobile);
     setDiscount(draft.discount); setRate(draft.rate); setMode(draft.mode);
@@ -221,6 +223,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   }
 
   function changeTab(value: DealerTab) {
+    setNetRateDraft(undefined);
     setAddingGeneral(false);
     setCataloguePicker(undefined);
     setTab(value); setError(''); setMessage(''); setPending(undefined); setSelectedBill(undefined); setEstimateListOnly(false);
@@ -288,6 +291,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   }
 
   function restore(estimate: Estimate) {
+    setNetRateDraft(undefined);
     setEstimateListOnly(false); setSaved(estimate);
     setItems(estimate.items.map(line => line.dealer_custom_item
       ? {...line, unit_price: line.unit_price.replace(/(\.\d{2})00$/, '$1')} : line));
@@ -297,6 +301,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   }
 
   function resetEstimate() {
+    setNetRateDraft(undefined);
     setItems([]); setSaved(undefined); setDirty(false); setCustomer(''); setMobile('');
     setDiscount('0'); setRate('0'); setMode('CGST_SGST');
     setEstimateListOnly(false); setPending(undefined); setError(''); setMessage('');
@@ -509,40 +514,42 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
             subtotal={estimateAmounts.sub_total ?? totals.subtotal}
             responsive showDiscount canRemove={!busy}
             onRemove={editable ? line => {
+              setNetRateDraft(current => current?.id === line.id ? undefined : current);
               setItems(current => current.filter(row => estimateLineKey(row) !== line.id)); setDirty(true);
             } : undefined}
             editRate={editable ? line => {
               const item = items.find(row => estimateLineKey(row) === line.id);
               if (!item) return null;
+              const displayRate = (item.net_rate_override ?? estimateNetRate(item)).replace(/(\.\d{2})0+$/, '$1');
+              const inputRate = netRateDraft?.id === line.id ? netRateDraft.text : displayRate;
               return <>
                 {item.dealer_custom_item && <TextInput placeholderTextColor={trade.secondary} style={itemStyles.discountInput}
                   onFocus={keepInputVisible} accessibilityLabel={'Unit price for ' + item.product_name} keyboardType="decimal-pad" editable={!busy} value={item.unit_price}
                   onChangeText={value => {
                     if (!/^\d{0,10}(?:\.\d{0,2})?$/.test(value)) return;
+                    setNetRateDraft(undefined);
                     setItems(current => current.map(row => estimateLineKey(row) === line.id ? {...row, unit_price: value, net_rate_override: null, net_unit_rate: undefined} : row));
                     setDirty(true);
                   }} />}
                 {!item.dealer_custom_item && <Text style={itemStyles.rateValue}>{inr(item.unit_price)}</Text>}
                 <Text style={tradeType.meta}>Net Rate (₹)</Text>
-                <TextInput style={itemStyles.netRateInput} onFocus={keepInputVisible}
-                  accessibilityLabel={'Net Rate (₹) for ' + item.product_name} keyboardType="decimal-pad" editable={!busy}
-                  value={item.net_rate_override ?? estimateNetRate(item)}
+                <TextInput style={itemStyles.netRateInput} onFocus={event => {
+                  setNetRateDraft({id: line.id, text: displayRate});
+                  keepInputVisible(event);
+                }}
+                  accessibilityLabel={'Net Rate (₹) for ' + item.product_name} keyboardType="decimal-pad" editable={!busy} selectTextOnFocus
+                  value={inputRate}
                   onChangeText={value => {
-                    const updated = withNetRate(item, value);
-                    if (updated === item) return;
-                    setItems(current => current.map(row => estimateLineKey(row) === line.id ? updated : row));
+                    const raw = value.replace(/,/g, '');
+                    const deletingExtraPrecision = raw.length < inputRate.replace(/,/g, '').length && /^\d{1,14}\.\d{3,4}$/.test(raw);
+                    if (!deletingExtraPrecision && !/^\d{0,14}(?:\.\d{0,2})?$/.test(raw)) return;
+                    setNetRateDraft({id: line.id, text: value});
+                    const rate = raw.replace(/^\.(?=\d)/, '0.').replace(/\.$/, '');
+                    if (!netRatePattern.test(rate)) return;
+                    setItems(current => current.map(row => estimateLineKey(row) === line.id ? withNetRate(row, rate) : row));
                     setDirty(true);
                   }}
-                  onBlur={() => {
-                    if (item.net_rate_override == null || netRatePattern.test(item.net_rate_override)) return;
-                    const rate = item.net_rate_override.replace(/^\.(?=\d)/, '0.').replace(/\.$/, '');
-                    if (netRatePattern.test(rate)) {
-                      setItems(current => current.map(row => estimateLineKey(row) === line.id ? withNetRate(row, rate) : row));
-                    } else {
-                      setItems(current => current.map(row => estimateLineKey(row) === line.id
-                        ? {...row, net_rate_override: null, discount_value: '0'} : row));
-                    }
-                  }} />
+                  onBlur={() => setNetRateDraft(current => current?.id === line.id ? undefined : current)} />
 
               </>;
             } : undefined}
@@ -551,6 +558,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
               if (!item) return null;
               const amountMode = item.discount_mode === 'AMOUNT';
               const change = (fields: Partial<EstimateLine>) => {
+                setNetRateDraft(current => current?.id === line.id ? undefined : current);
                 setItems(current => current.map(row => estimateLineKey(row) === line.id ? {...row, ...fields, net_rate_override: null, net_unit_rate: undefined} : row));
                 setDirty(true);
               };
@@ -789,6 +797,6 @@ const itemStyles = StyleSheet.create({
   details: {flex: 1, minWidth: 0, gap: 3},
   quantityCell: {width: '100%', alignItems: 'center'},
   quantity: {flexDirection: 'row', alignItems: 'center', justifyContent: 'center'},
-  quantityInput: {fontFamily: font.regular, width: 28, minHeight: 40, textAlign: 'center', paddingHorizontal: 0, fontSize: 11, color: trade.ink},
+  quantityInput: {fontFamily: font.regular, width: 44, minHeight: 40, textAlign: 'center', paddingHorizontal: 0, fontSize: 11, color: trade.ink},
   actions: {flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 6},
 });
