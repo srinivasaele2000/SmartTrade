@@ -49,6 +49,18 @@ test('new search and category requests reset to page one and discard stale appen
   assert.deepEqual(list.snapshot.state.data.results, [{id: 2001}]);
 });
 
+test('catalogue pages keep the backend priority sequence through append', async () => {
+  const list = new CataloguePages();
+  const ranked = [{id: 19}, {id: 4}, {id: 12}];
+  const remaining = [{id: 2}, {id: 1}];
+  await list.start(async number => ({
+    count: 5, next: number === 1 ? '?page=2' : null, previous: null,
+    results: number === 1 ? ranked : remaining,
+  }), () => {});
+  await list.more();
+  assert.deepEqual(list.snapshot.state.data.results.map(item => item.id), [19, 4, 12, 2, 1]);
+});
+
 test('append failure retains loaded rows and explicit retry requests the same page', async () => {
   const list = new CataloguePages();
   const calls = [];

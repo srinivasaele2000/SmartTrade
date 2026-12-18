@@ -87,8 +87,8 @@ class ItemOutput(serializers.ModelSerializer):
 
 class StaffItemOutput(ItemOutput):
     class Meta(ItemOutput.Meta):
-        fields = [*ItemOutput.Meta.fields, 'is_starred']
-        read_only_fields = ['is_starred']
+        fields = [*ItemOutput.Meta.fields, 'is_starred', 'priority_order']
+        read_only_fields = ['is_starred', 'priority_order']
 
 
 class StarInput(serializers.Serializer):
@@ -109,8 +109,46 @@ class CatalogueItemStar(APIView):
         if value != item.is_starred:
             item.is_starred = value
             item.starred_at = timezone.now() if value else None
-            item.save(update_fields=['is_starred', 'starred_at'])
+            if not value:
+                item.priority_order = None
+            item.save(update_fields=['is_starred', 'starred_at', 'priority_order'])
         return Response({'id': item.pk, 'is_starred': item.is_starred})
+
+
+class PriorityOrderInput(serializers.Serializer):
+    priority_order = serializers.IntegerField(min_value=1, max_value=2147483647, allow_null=True)
+
+
+class PriorityRowInput(PriorityOrderInput):
+    id = serializers.IntegerField(min_value=1, max_value=9223372036854775807)
+
+
+class PriorityBatchInput(serializers.Serializer):
+    items = PriorityRowInput(many=True, allow_empty=False, max_length=500)
+
+
+class CatalogueItemPriority(CatalogueItemStar):
+    @transaction.atomic
+    def patch(self, request, pk=None):
+        if pk is None:
+            form = PriorityBatchInput(data=request.data)
+            form.is_valid(raise_exception=True)
+            rows = form.validated_data['items']
+        else:
+            form = PriorityOrderInput(data=request.data)
+            form.is_valid(raise_exception=True)
+            rows = [{'id': pk, **form.validated_data}]
+        ranks = {row['id']: row['priority_order'] for row in rows}
+        if len(ranks) != len(rows):
+            raise serializers.ValidationError({'items': 'Enter each starred item only once.'})
+        items = list(Product.objects.select_for_update().filter(pk__in=ranks, is_starred=True).order_by('pk'))
+        if len(items) != len(ranks):
+            raise serializers.ValidationError({'items': 'Save priority only for existing starred items.'})
+        for item in items:
+            item.priority_order = ranks[item.pk]
+        Product.objects.bulk_update(items, ['priority_order'])
+        result = [{'id': item.pk, 'priority_order': item.priority_order} for item in items]
+        return Response(result[0] if pk is not None else {'items': result})
 
 
 def eligible_associations():
@@ -177,9 +215,20 @@ class CatalogueItems(PrivateDistributorResponse, APIView):
 
     def get(self, request):
         curated = dealer_catalogue(request)
-        query = products().filter(
-            pk__in=filter_business_type(visible_catalogue(request), request).values('pk'), catalogue_price__isnull=False,
-        )
+        staff = HasStaffPermission().has_permission(request, self)
+        starred_only = False
+        if 'starred' in request.query_params:
+            if not staff:
+                raise PermissionDenied('Only catalogue staff can filter starred items.')
+            starred_only = serializers.BooleanField().run_validation(request.query_params['starred'])
+        ordering = request.query_params.get('ordering')
+        query = products()
+        if not (starred_only and ordering == 'priority' and not curated):
+            query = query.filter(
+                pk__in=filter_business_type(visible_catalogue(request), request).values('pk'), catalogue_price__isnull=False,
+            )
+        if 'starred' in request.query_params:
+            query = query.filter(is_starred=starred_only)
         if request.query_params.get('facets') == 'business_types':
             counts = with_business_type(query).order_by().values('catalogue_business_type').annotate(
                 item_count=Count('pk'), brand_count=Count('brand_category__brand_id', distinct=True),
@@ -207,16 +256,13 @@ class CatalogueItems(PrivateDistributorResponse, APIView):
                 query = query.filter(curated_sub_category_id=sub_category)
             else:
                 query = query.filter(sub_category_key=sub_category)
-        staff = HasStaffPermission().has_permission(request, self)
-        if 'starred' in request.query_params:
-            if not staff:
-                raise PermissionDenied('Only catalogue staff can filter starred items.')
-            value = serializers.BooleanField().run_validation(request.query_params['starred'])
-            query = query.filter(is_starred=value)
-        newest = request.query_params.get('ordering') == 'newest'
-        query = search_products(query, request.query_params.get('search', ''), ranked=not newest, prioritize_stars=curated)
-        if newest:
-            query = query.order_by(*(STAR_PRIORITY if curated else ()), '-created_at', '-pk')
+        newest = ordering == 'newest'
+        prioritize = curated or not staff
+        query = search_products(query, request.query_params.get('search', ''), ranked=not newest, prioritize_stars=prioritize)
+        if starred_only:
+            query = query.order_by(*STAR_PRIORITY, '-created_at', 'name', 'pk')
+        elif newest:
+            query = query.order_by(*(STAR_PRIORITY if prioritize else ()), '-created_at', '-pk')
         if request.query_params.get('facets') == 'sub_categories':
             if curated:
                 groups = list(query.order_by().values(

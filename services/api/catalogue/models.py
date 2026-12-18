@@ -65,6 +65,7 @@ class SubCategory(models.Model):
 class Product(models.Model):
     is_starred = models.BooleanField(default=False, db_index=True)
     starred_at = models.DateTimeField(null=True, blank=True)
+    priority_order = models.PositiveIntegerField(null=True, blank=True, default=None)
     # A single FK to the association makes unsupported brand/category pairs impossible.
     brand_category = models.ForeignKey(BrandCategory, on_delete=models.PROTECT, related_name='products')
     name = models.CharField(max_length=200)
@@ -83,6 +84,8 @@ class Product(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(fields=['brand_category', 'code'], name='catalogue_product_code'),
+            models.CheckConstraint(condition=Q(priority_order__isnull=True) | Q(is_starred=True, priority_order__gte=1),
+                                   name='catalogue_star_priority_positive'),
             models.CheckConstraint(condition=Q(state__in=['DRAFT', 'PUBLISHED', 'ARCHIVED']), name='catalogue_product_state'),
             models.CheckConstraint(condition=Q(moderation_state__in=['VISIBLE', 'HIDDEN', 'SUSPENDED']), name='catalogue_moderation_state'),
             models.CheckConstraint(condition=Q(catalogue_price__isnull=True, currency='') | Q(catalogue_price__isnull=False, catalogue_price__gte=0, currency='INR'), name='catalogue_price_currency_pair'),

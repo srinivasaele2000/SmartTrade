@@ -336,6 +336,10 @@ footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--border
 .catalogue-review-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin-block: 12px; }
 .catalogue-review-toolbar label { min-width: min(100%, 180px); }
 .catalogue-review-toolbar [role="status"] { align-self: center; color: var(--secondary); }
+.priority-items td:first-child input { width: 100px; }
+.priority-items .decision-buttons { align-items: end; }
+.priority-items .btn-primary:not(:disabled) { background: #991b1b; border-color: #991b1b; }
+.priority-items .btn-primary:not(:disabled):hover { background: #7f1d1d; border-color: #7f1d1d; }
 
 .record-meta:has(.status-pill), .case-row-meta:has(.status-pill) {
   display: flex;

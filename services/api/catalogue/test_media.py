@@ -107,7 +107,57 @@ class ProductMediaTests(TestCase):
         self.assertEqual(self.public.get(route, filters).data['count'], 1)
         self.assertEqual(self.public.get(route, scope | {'search': 'pipe'}).data['count'], 1)
 
-    def test_star_priority_is_staff_managed_and_dealer_only(self):
+    def test_numbered_priority_orders_starred_items_before_pagination(self):
+        from .models import SubCategory
+
+        group = SubCategory.objects.create(brand=self.brand, name='Switches')
+        rows = [
+            Product.objects.create(brand_category=self.product.brand_category, name=f'Fixture {index}',
+                                   code=f'P-{index}', unit='each', state='PUBLISHED', catalogue_price='25',
+                                   currency='INR', curated_sub_category=group)
+            for index in range(5)
+        ]
+        unstarred, third, second, unranked, first = rows
+        route = '/api/v1/catalogue/items/'
+        for item in rows[1:]:
+            self.assertEqual(self.client.patch(f'{route}{item.pk}/star/', {'is_starred': True}, format='json').status_code, 200)
+        first_route = f'{route}{first.pk}/priority/'
+        self.assertIn(self.public.patch(first_route, {'priority_order': 1}, format='json').status_code, (401, 403))
+        for bad in (0, -1, 1.25, True):
+            self.assertEqual(self.client.patch(first_route, {'priority_order': bad}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(first_route, {'priority_order': 1}, format='json').data['priority_order'], 1)
+        changes = [{'id': second.pk, 'priority_order': 2}, {'id': third.pk, 'priority_order': 3}]
+        invalid = self.client.patch(route + 'priority/', {'items': [*changes, {'id': unstarred.pk, 'priority_order': 4}]},
+                                    format='json')
+        self.assertEqual(invalid.status_code, 400)
+        second.refresh_from_db()
+        self.assertIsNone(second.priority_order)
+        result = self.client.patch(route + 'priority/', {'items': changes}, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        expected = [first.pk, second.pk, third.pk, unranked.pk, unstarred.pk]
+        for endpoint, filters in (
+            (route, {'scope': 'dealer_priced', 'brand': self.brand.pk, 'sub_category': group.pk}),
+            (route, {}),
+            ('/api/v1/catalogue/products', {'search': 'P-'}),
+        ):
+            ids = []
+            for page in (1, 2, 3):
+                response = self.public.get(endpoint, filters | {'page': page, 'page_size': 2})
+                self.assertEqual(response.status_code, 200, response.data)
+                ids.extend(row['id'] for row in response.data['results'])
+            self.assertEqual(ids, expected)
+        admin = self.client.get(route, {'starred': 'true', 'ordering': 'newest'}).data['results']
+        self.assertEqual([row['priority_order'] for row in admin], [1, 2, 3, None])
+        Product.objects.filter(pk=unranked.pk).update(state='ARCHIVED')
+        admin = self.client.get(route, {'starred': 'true', 'ordering': 'priority'}).data['results']
+        self.assertEqual([row['id'] for row in admin], expected[:-1])
+        self.assertNotIn(unranked.pk, [row['id'] for row in self.public.get(route).data['results']])
+        self.assertIsNone(self.client.patch(first_route, {'priority_order': None}, format='json').data['priority_order'])
+        self.client.patch(f'{route}{second.pk}/star/', {'is_starred': False}, format='json')
+        second.refresh_from_db()
+        self.assertIsNone(second.priority_order)
+
+    def test_star_priority_is_staff_managed_and_applies_to_public_catalogue_order(self):
         from .models import SubCategory
 
         group = SubCategory.objects.create(brand=self.brand, name='Switches')
@@ -143,7 +193,7 @@ class ProductMediaTests(TestCase):
                 rows = response.data['results']
                 self.assertEqual([row['id'] for row in rows], [featured.pk, self.product.pk])
                 self.assertNotIn('is_starred', rows[0])
-        self.assertEqual([row['id'] for row in self.public.get(route).data['results']], [self.product.pk, featured.pk])
+        self.assertEqual([row['id'] for row in self.public.get(route).data['results']], [featured.pk, self.product.pk])
         self.assertFalse(self.client.patch(star, {'is_starred': False}, format='json').data['is_starred'])
         featured.refresh_from_db()
         self.assertIsNone(featured.starred_at)

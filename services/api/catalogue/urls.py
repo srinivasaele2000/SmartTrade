@@ -15,6 +15,8 @@ urlpatterns = [
     path('staff/catalogue/curation/brands/<int:brand_id>/items/', curation.BrandCurationItems.as_view()),
     path('catalogue/items/', items.CatalogueItems.as_view()),
     path('catalogue/items/<int:pk>/star/', items.CatalogueItemStar.as_view()),
+    path('catalogue/items/<int:pk>/priority/', items.CatalogueItemPriority.as_view()),
+    path('catalogue/items/priority/', items.CatalogueItemPriority.as_view()),
     path('catalogue/items/<int:pk>/', items.CatalogueItemDetail.as_view()),
     path('catalogue/items/options/', items.ItemOptions.as_view()),
     path('catalogue/dealer/documents/', vault.DealerCatalogueDocuments.as_view()),

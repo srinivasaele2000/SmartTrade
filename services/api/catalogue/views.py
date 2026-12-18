@@ -110,7 +110,7 @@ class PublicProducts(PrivateDistributorResponse, generics.ListAPIView):
                 raise serializers.ValidationError({'sub_category': 'Choose a valid sub-category.'})
             qs = qs.filter(curated_sub_category_id=sub_category)
         return with_distributors(
-            search_products(qs, self.request.query_params.get('search', ''), prioritize_stars=dealer),
+            search_products(qs, self.request.query_params.get('search', ''), prioritize_stars=True),
             self.request, 'brand_category__brand__',
         )
 

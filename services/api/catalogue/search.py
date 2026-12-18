@@ -1,4 +1,4 @@
-from django.db.models import Case, Exists, OuterRef, Q, When
+from django.db.models import Case, Exists, F, OuterRef, Q, When
 
 from .models import DraftCatalogueItem, ProductVariant
 
@@ -16,7 +16,7 @@ def product_terms(term, prefix=''):
     )))
 
 
-STAR_PRIORITY = ('-is_starred', '-starred_at')
+STAR_PRIORITY = ('-is_starred', F('priority_order').asc(nulls_last=True), F('starred_at').desc(nulls_last=True))
 
 
 def search_products(query, search, *, ranked=False, prioritize_stars=False):
