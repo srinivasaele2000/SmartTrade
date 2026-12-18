@@ -45,12 +45,14 @@ export default function Orders({ baseUrl, token, permissions }: { baseUrl: strin
   return <section className="queue-section">
     <h2>Orders</h2>
     <p>View order progress, agreed prices, and issued invoices.</p>
-    <div className="filter-grid">
-      <label>Search<input value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="Order, invoice, dealer or branch" /></label>
-      <label>Order status<select value={state} onChange={event => { setState(event.target.value); setPage(1); }}><option value="">All statuses</option>{['PENDING', 'CONFIRMED', 'REJECTED', 'PROCESSING', 'READY', 'COMPLETED', 'CANCELLED'].map(value => <option key={value} value={value}>{businessLabel(value)}</option>)}</select></label>
-      <label>Invoice type<select value={kind} onChange={event => { setKind(event.target.value); setPage(1); }}><option value="">All invoices</option><option value="TAX_INVOICE">Tax invoice</option><option value="BILL_OF_SUPPLY">Bill of supply</option></select></label>
+    <div className="workspace-toolbar">
+      <div className="toolbar-fields">
+        <label>Search<input value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="Order, invoice, dealer or branch" /></label>
+        <label>Order status<select value={state} onChange={event => { setState(event.target.value); setPage(1); }}><option value="">All statuses</option>{['PENDING', 'CONFIRMED', 'REJECTED', 'PROCESSING', 'READY', 'COMPLETED', 'CANCELLED'].map(value => <option key={value} value={value}>{businessLabel(value)}</option>)}</select></label>
+        <label>Invoice type<select value={kind} onChange={event => { setKind(event.target.value); setPage(1); }}><option value="">All invoices</option><option value="TAX_INVOICE">Tax invoice</option><option value="BILL_OF_SUPPLY">Bill of supply</option></select></label>
+      </div>
+      <div className="toolbar-actions"><button className="button button-quiet" onClick={() => setVersion(value => value + 1)}>Refresh</button></div>
     </div>
-    <button className="button button-quiet" onClick={() => setVersion(value => value + 1)}>Refresh</button>
     {loading ? <p>Loading orders…</p> : error ? <p role="alert">{error}</p> : <>{data.results.length === 0 && <p className="empty-state">No orders found.</p>}{data.results.map(order => <article className="detail-card" key={order.id}><div className="record-heading"><h3>{order.order_number}</h3><span className="status-pill" data-status={order.state}>{businessLabel(order.state)}</span></div><p>Buyer {order.buyer_id} · {order.dealer_business_name} / {order.branch_name} · {istDateTime(order.created_at)}</p><p>Agreed quote total {inr(order.total)}</p><button className="btn-secondary" onClick={() => void inspect(order.id)}>View order</button></article>)}
       <div className="decision-buttons">
         <button className="button button-quiet" disabled={!data.previous} onClick={() => setPage(page - 1)}>Previous</button>

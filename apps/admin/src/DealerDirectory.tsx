@@ -99,14 +99,16 @@ export default function DealerDirectory({baseUrl, token, permissions}: {baseUrl:
   if (!allowed) return <p>Your staff role cannot view the dealer directory.</p>;
   return <section className="queue-section" aria-label="Dealer directory">
     <h2>Registered dealers</h2>
-    <form className="decision-buttons" onSubmit={submitSearch}>
-      <label>Search dealers <input type="search" placeholder="Firm name, mobile or GSTIN" value={draftSearch}
-        onChange={event => setDraftSearch(event.target.value)} /></label>
-      <button className="button">Search</button>
-      <label>Business type <select value={business} onChange={event => {setBusiness(event.target.value); page.setNumber(1);}}>
-        <option value="">All business types</option>
-        {Object.entries(businessTypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select></label>
+    <form className="workspace-toolbar" onSubmit={submitSearch}>
+      <div className="toolbar-fields">
+        <label>Search dealers <input type="search" placeholder="Firm name, mobile or GSTIN" value={draftSearch}
+          onChange={event => setDraftSearch(event.target.value)} /></label>
+        <label>Business type <select value={business} onChange={event => {setBusiness(event.target.value); page.setNumber(1);}}>
+          <option value="">All business types</option>
+          {Object.entries(businessTypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+      </div>
+      <div className="toolbar-actions"><button className="btn-primary">Search</button></div>
     </form>
     {page.error ? <><p role="alert">{page.error}</p><button onClick={page.reload}>Retry</button></>
       : !page.data ? <p role="status">Loading registered dealers…</p>

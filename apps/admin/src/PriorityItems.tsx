@@ -61,15 +61,17 @@ export default function PriorityItems({baseUrl, token, allowed}: {baseUrl: strin
     }, 'Item unstarred.');
   }
 
-  return <form className="detail-card priority-items" onSubmit={save}>
-    <div className="decision-buttons">
-      <label>Search priority items<input type="search" placeholder="Name, code, brand or category" value={query}
+  return <form className="priority-items" onSubmit={save}>
+    <div className="workspace-toolbar">
+      <label className="toolbar-search">Search priority items<input type="search" placeholder="Name, code, brand or category" value={query}
         onChange={event => {setQuery(event.target.value); page.setNumber(1);}} /></label>
-      <button className="btn-primary" disabled={busy || invalid || !changes.length || changes.length > 500}>Save Priority Order</button>
-      {!!changes.length && <button type="button" className="btn-secondary" disabled={busy}
-        onClick={() => {setEdits({}); setPreview({});}}>Discard changes</button>}
+      <div className="toolbar-actions">
+        {!!changes.length && <button type="button" className="btn-secondary" disabled={busy}
+          onClick={() => {setEdits({}); setPreview({});}}>Discard changes</button>}
+        <button className="btn-primary" disabled={busy || invalid || !changes.length || changes.length > 500}>Save Priority Order</button>
+      </div>
+      <p className="toolbar-note">Lower numbers appear first. Leave the priority blank to keep a starred item unranked.</p>
     </div>
-    <p>Lower numbers appear first. Leave the priority blank to keep a starred item unranked.</p>
     {!!changes.length && <p role="status">{changes.length} unsaved {changes.length === 1 ? 'change' : 'changes'}</p>}
     {(error || invalid || changes.length > 500) && <p role="alert">{error ||
       (invalid ? 'Enter a whole priority number from 1 to 2,147,483,647, or leave it blank.' : 'Save up to 500 changes at a time.')}</p>}
@@ -77,7 +79,7 @@ export default function PriorityItems({baseUrl, token, allowed}: {baseUrl: strin
     {page.error ? <p role="alert">{page.error} <button type="button" className="btn-secondary" onClick={page.reload}>Try again</button></p>
       : !page.data ? <p role="status">Loading starred items…</p>
       : !rows.length ? <p>No starred items match this search.</p>
-      : <div className="onboarding-table"><table className="catalogue-items-table">
+      : <div className="onboarding-table"><table className="priority-items-table">
         <thead><tr><th>Priority</th><th>Image</th><th>Item</th><th>Item code / HSN</th><th>Brand</th>
           <th>Category</th><th>Unit price</th><th>Actions</th></tr></thead>
         <tbody>{rows.map(({item}) => {

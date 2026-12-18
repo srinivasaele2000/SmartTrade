@@ -103,10 +103,10 @@ export default function Distributors({baseUrl, token, allowed}: {baseUrl: string
         {draft.id && <button type="button" className="btn-ghost" disabled={saving} onClick={() => setDraft(blank)}>Cancel edit</button>}
       </div>
     </form>
-    <section className="detail-card">
+    <section className="distributor-directory">
       <h2>Distributor directory</h2>
-      <div className="distributor-fields">
-        <label>Search distributors <input type="search" placeholder="Firm, contact, brand, city or PIN" value={search} onChange={event => {
+      <div className="workspace-toolbar">
+        <label className="toolbar-search">Search distributors <input type="search" placeholder="Firm, contact, brand, city or PIN" value={search} onChange={event => {
           setSearch(event.target.value); rows.setNumber(1);
         }} /></label>
         <label>Status <select value={status} onChange={event => {setStatus(event.target.value); rows.setNumber(1);}}>

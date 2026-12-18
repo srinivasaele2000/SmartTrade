@@ -197,21 +197,24 @@ export default function CatalogueVault({baseUrl, token, allowed}: {baseUrl: stri
     </form>
     {notice && <p role="status">{notice}</p>}
     {error && !edit && !remove && <p className="action-message error" role="alert">{error}</p>}
-    <div className="decision-buttons" aria-label="Catalogue filters">
-      <label>Search catalogue documents <input type="search" placeholder="Title, brand or filename" value={search}
-        onChange={event => {setSearch(event.target.value); page.setNumber(1);}} /></label>
-      {search && <button type="button" className="btn-ghost" onClick={() => {setSearch(''); page.setNumber(1);}}>Clear document search</button>}
-      <label>Filter by business type <select aria-label="Filter by business type" value={filterBusiness} onChange={event => {
-        setFilterBusiness(event.target.value); setFilterSubCategory(''); page.setNumber(1);
-      }}>
-        <option value="">All business types</option>
-        {Object.entries(catalogueBusinessTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-      </select></label>
-      <label>Filter by Sub-Business <select value={filterSubCategory} disabled={!filterOptions.length}
-        onChange={event => {setFilterSubCategory(event.target.value); page.setNumber(1);}}>
-        <option value="">All sub-businesses</option>
-        {filterOptions.map(({key, label}) => <option key={key} value={key}>{label}</option>)}
-      </select></label>
+    <div className="workspace-toolbar" aria-label="Catalogue filters">
+      <div className="toolbar-fields">
+        <label>Search catalogue documents <input type="search" placeholder="Title, brand or filename" value={search}
+          onChange={event => {setSearch(event.target.value); page.setNumber(1);}} /></label>
+        <label>Filter by business type <select aria-label="Filter by business type" value={filterBusiness} onChange={event => {
+          setFilterBusiness(event.target.value); setFilterSubCategory(''); page.setNumber(1);
+        }}>
+          <option value="">All business types</option>
+          {Object.entries(catalogueBusinessTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select></label>
+        <label>Filter by Sub-Business <select value={filterSubCategory} disabled={!filterOptions.length}
+          onChange={event => {setFilterSubCategory(event.target.value); page.setNumber(1);}}>
+          <option value="">All sub-businesses</option>
+          {filterOptions.map(({key, label}) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+      </div>
+      {search && <div className="toolbar-actions"><button type="button" className="btn-ghost"
+        onClick={() => {setSearch(''); page.setNumber(1);}}>Clear document search</button></div>}
     </div>
     {page.error ? <><p role="alert">{page.error}</p><button onClick={page.reload}>Retry</button></>
       : !page.data ? <p role="status">Loading catalogue documents…</p>

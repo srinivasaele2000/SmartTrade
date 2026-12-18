@@ -133,13 +133,13 @@ export default function CreateProductItem({baseUrl, token}: {baseUrl: string; to
     {error && !action && <p role="alert">{error}</p>}
     </details>
     {notice && <p role="status">{notice}</p>}
-    <div className="catalogue-items-toolbar">
       <div className="catalogue-items-heading">
         <h3 id="catalogue-items-title">Catalogue items</h3>
         {count !== undefined && <span className="catalogue-items-count" role="status">
           {searching && totalCount !== undefined ? `Showing ${count} of ${totalCount} items` : `${count} items`}
         </span>}
       </div>
+    <div className="catalogue-items-toolbar workspace-toolbar">
       <div className="catalogue-items-search">
         <span className="catalogue-search-icon" aria-hidden="true" />
         <input aria-label="Search catalogue items" value={search} onChange={event => updateSearch(event.target.value)}

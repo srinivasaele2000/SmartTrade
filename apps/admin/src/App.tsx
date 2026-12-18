@@ -355,7 +355,7 @@ function App() {
         <header className="topbar">
           <div className="topbar-title">
             <span className="brand-mark" aria-hidden="true">ST</span>
-            <div><p className="eyebrow">SmartTrade Admin</p><h1>{currentPage.title}</h1></div>
+            <div><p className="eyebrow">SmartTrade Admin</p>{signInView && <h1>{currentPage.title}</h1>}</div>
           </div>
           <div className="topbar-actions">
             {apkMetadata && <div className="apk-download">
@@ -371,7 +371,7 @@ function App() {
 
         {!signInView && <section className="welcome-panel" aria-labelledby="welcome-title">
           <div>
-            <h2 id="welcome-title" className="sr-only">{currentPage.label}</h2>
+            <h1 id="welcome-title">{currentPage.title}</h1>
             <p>{currentPage.description}</p>
           </div>
         </section>}
