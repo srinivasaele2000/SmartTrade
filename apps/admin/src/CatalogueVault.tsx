@@ -46,6 +46,11 @@ export default function CatalogueVault({baseUrl, token, allowed}: {baseUrl: stri
   const [notice, setNotice] = useState('');
   const [preview, setPreview] = useState<{document: Document; url: string} | null>(null);
   const [remove, setRemove] = useState<{item: Document; action: 'archive' | 'delete'} | null>(null);
+  const [deletePlan, setDeletePlan] = useState<{draft_rows: number; pending_drafts: number; linked_items: number;
+    published_items: number; cleanup_required: boolean}>();
+  const [deleteItems, setDeleteItems] = useState(false);
+  const [deletePlanError, setDeletePlanError] = useState('');
+  const deletePlanRequest = useRef<AbortController | null>(null);
   const [edit, setEdit] = useState<Document | null>(null);
   const [extraction, setExtraction] = useState<Document | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -54,6 +59,7 @@ export default function CatalogueVault({baseUrl, token, allowed}: {baseUrl: stri
     if (dialogOpen) dialog.current?.showModal();
   }, [dialogOpen]);
   useEffect(() => () => {if (preview) URL.revokeObjectURL(preview.url);}, [preview]);
+  useEffect(() => () => deletePlanRequest.current?.abort(), []);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -109,18 +115,40 @@ export default function CatalogueVault({baseUrl, token, allowed}: {baseUrl: stri
   }
 
   function closeRemoval() {
+    deletePlanRequest.current?.abort();
     setRemove(null);
     setError('');
+  }
+
+  async function loadDeletePlan(item: Document) {
+    deletePlanRequest.current?.abort();
+    const controller = new AbortController();
+    deletePlanRequest.current = controller;
+    setDeletePlan(undefined); setDeletePlanError(''); setError('');
+    try {
+      const plan = await requestApi<NonNullable<typeof deletePlan>>(baseUrl, path + item.key + '/delete/', token,
+        {signal: controller.signal});
+      if (!controller.signal.aborted) setDeletePlan(plan);
+    } catch (failure) {
+      if (!controller.signal.aborted) setDeletePlanError(failure instanceof Error ? failure.message : 'Could not load the deletion counts.');
+    }
   }
 
   async function confirmRemoval() {
     if (!remove || busy) return;
     const deleting = remove.action === 'delete';
+    if (deleting && (!deletePlan || (deletePlan.cleanup_required && !deleteItems))) return;
     await run(async () => {
-      await requestApi<void>(baseUrl, path + remove.item.key + (deleting ? '/delete/' : '/'), token, {method: 'DELETE'});
+      const query = deleting && deletePlan ? new URLSearchParams({
+        delete_items: String(deleteItems), expected_draft_rows: String(deletePlan.draft_rows),
+        expected_linked_items: String(deletePlan.linked_items),
+      }) : undefined;
+      await requestApi<void>(baseUrl, path + remove.item.key + (query ? '/delete/?' + query : '/'), token, {method: 'DELETE'});
       if (deleting && preview?.document.key === remove.item.key) setPreview(null);
       setRemove(null);
-      setNotice(deleting ? 'Catalogue PDF permanently deleted.' : 'Catalogue removed from public browsing.');
+      setNotice(deleting
+        ? deleteItems && deletePlan?.linked_items ? 'Catalogue PDF deleted and linked items removed from the catalogue.' : 'Catalogue PDF permanently deleted.'
+        : 'Catalogue removed from public browsing.');
       if (deleting && page.data?.results.length === 1 && page.number > 1) page.setNumber(page.number - 1);
       page.reload();
     });
@@ -205,7 +233,7 @@ export default function CatalogueVault({baseUrl, token, allowed}: {baseUrl: stri
           {item.is_active && item.content_type === 'application/pdf' && <button disabled={busy}
             onClick={() => {setNotice(''); setError(''); setExtraction(item);}}>Extract Items &amp; Images from PDF</button>}
           {item.content_type === 'application/pdf' && <button className="btn-danger" disabled={busy}
-            onClick={() => {setError(''); setRemove({item, action: 'delete'});}}>Delete</button>}</div></td>
+            onClick={() => {setDeleteItems(false); setRemove({item, action: 'delete'}); return loadDeletePlan(item);}}>Delete</button>}</div></td>
         </tr>)}</tbody>
       </table></div>}
     {page.data && <nav aria-label="Catalogue pages">
@@ -256,12 +284,24 @@ export default function CatalogueVault({baseUrl, token, allowed}: {baseUrl: stri
       onCancel={event => {event.preventDefault(); if (!busy) closeRemoval();}}>
       <h3 id="remove-catalogue-title">{remove.action === 'delete' ? 'Permanently delete catalogue PDF?' : 'Archive catalogue?'}</h3>
       {remove.action === 'delete'
-        ? <p>Delete “{remove.item.title}” and its unapproved extraction drafts and thumbnails? This cannot be undone.</p>
+        ? <>
+          <p>Delete “{remove.item.title}” and its extraction rows and thumbnails? This cannot be undone.</p>
+          {deletePlan ? <>
+            <p aria-label="Deletion counts">{deletePlan.draft_rows} extraction rows ({deletePlan.pending_drafts} pending)
+              {' · '}{deletePlan.linked_items} linked catalogue items ({deletePlan.published_items} published)</p>
+            <label><input type="checkbox" aria-label="Also delete all items published from this PDF" checked={deleteItems} disabled={busy}
+              onChange={event => setDeleteItems(event.target.checked)} /> Also delete all items published from this PDF</label>
+            {deletePlan.cleanup_required && <p>Select this option to delete a PDF with published extraction records. Items needed by estimates, audit logs, or other records will be archived and hidden from the catalogue.</p>}
+          </> : deletePlanError ? <p role="alert">{deletePlanError}</p> : <p role="status">Loading deletion counts…</p>}
+          {(deletePlanError || error) && <button type="button" className="btn-secondary" disabled={busy}
+            onClick={() => void loadDeletePlan(remove.item)}>Refresh deletion counts</button>}
+        </>
         : <p>Remove “{remove.item.title}” from the public vault? Staff can still view and download the archived file.</p>}
       {error && <p className="action-message error" role="alert">{error}</p>}
       <div className="decision-buttons">
         <button type="button" className={remove.action === 'delete' ? 'btn-danger' : 'btn-warning'}
-          disabled={busy} onClick={() => void confirmRemoval()}>{remove.action === 'delete' ? 'Delete permanently' : 'Confirm removal'}</button>
+          disabled={busy || (remove.action === 'delete' && (!deletePlan || (deletePlan.cleanup_required && !deleteItems)))}
+          onClick={() => void confirmRemoval()}>{remove.action === 'delete' ? 'Delete permanently' : 'Confirm removal'}</button>
         <button type="button" className="btn-ghost" autoFocus disabled={busy} onClick={closeRemoval}>Cancel</button>
       </div>
     </dialog>}

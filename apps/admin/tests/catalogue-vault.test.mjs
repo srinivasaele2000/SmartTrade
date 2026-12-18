@@ -59,20 +59,27 @@ test('Vault accepts 100 MB PDFs and keeps the 2 MB image limit', () => {
   assert.throws(() => validate({name: 'photo.png', type: 'image/png', size: 2 * 1024 * 1024 + 1}), /2 MB/);
 });
 
-test('permanent deletion requires confirmation and is distinct from archival', async () => {
-  const {render, calls} = fixture();
+test('permanent deletion shows counts and requires explicit cleanup for linked items', async () => {
+  const {render, calls} = fixture(async (_base, _path, _token, options) =>
+    options?.method === 'DELETE' ? undefined : {draft_rows: 3, pending_drafts: 1, linked_items: 2, published_items: 2, cleanup_required: true});
   assert.equal(render()('button', 'Archive').className, 'btn-warning');
   const deleteButton = render()('button', 'Delete');
   assert.equal(deleteButton.className, 'btn-danger');
-  deleteButton.onClick();
-  assert.deepEqual(calls, []);
+  await deleteButton.onClick();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][1], '/admin/catalogues/pdf-id/delete/');
+  assert.equal(render()('p', 'Deletion counts').children.join(''), '3 extraction rows (1 pending) · 2 linked catalogue items (2 published)');
   assert.equal(render()('button', 'Cancel').className, 'btn-ghost');
   render()('button', 'Cancel').onClick();
   assert.equal(render()('button', 'Delete permanently'), undefined);
-  deleteButton.onClick();
+  await deleteButton.onClick();
+  assert.equal(render()('button', 'Delete permanently').disabled, true);
+  render()('input', 'Also delete all items published from this PDF').onChange({target: {checked: true}});
+  assert.equal(render()('button', 'Delete permanently').disabled, false);
   render()('button', 'Delete permanently').onClick();
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(calls, [['/api/v1', '/admin/catalogues/pdf-id/delete/', 'fixture', {method: 'DELETE'}], 'reload']);
+  assert.deepEqual(calls.slice(2), [['/api/v1', '/admin/catalogues/pdf-id/delete/?delete_items=true&expected_draft_rows=3&expected_linked_items=2',
+    'fixture', {method: 'DELETE'}], 'reload']);
   assert.equal(render()('button', 'Delete permanently'), undefined);
 });
 
