@@ -8,6 +8,7 @@ const endsWithOperator = (value: string) => value.length > 0 && operators.includ
 const numberPattern = /^−?(?:\d+(?:\.\d*)?|\.\d+)$/;
 
 export function evaluate(expression: string): string {
+  expression = expression.replace(/\s+/g, '').replaceAll('-', '−');
   const complete = endsWithOperator(expression) ? expression.slice(0, -1) : expression;
   if (!complete) return '0';
   const tokens = complete.split(/([+−×÷])/);
@@ -24,7 +25,11 @@ export function evaluate(expression: string): string {
     if (op === '÷' && next === 0) throw new Error('Cannot divide by zero.');
     if (op === '×') term *= next;
     else if (op === '÷') term /= next;
-    else { total += term; term = op === '−' ? -next : next; }
+    else {
+      total += term;
+      const adjustment = tokens[i + 1].endsWith('%') ? total * next : next;
+      term = op === '−' ? -adjustment : adjustment;
+    }
   }
   const result = total + term;
   if (!Number.isFinite(result) || Math.abs(result) >= 1e12) throw new Error('Result is out of range.');

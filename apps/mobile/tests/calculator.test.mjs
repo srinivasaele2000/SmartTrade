@@ -21,6 +21,24 @@ test('normal calculator supports arithmetic, operator precedence, decimals and p
   assert.equal(pressKey(calculated, '7').expression, '7');
 });
 
+test('normal percentages use the running total for addition and subtraction', () => {
+  for (const [expression, result] of [
+    ['2605 - 27%', '1901.65'], ['1000 + 18%', '1180'], ['2605 × 27%', '703.35'],
+    ['500 ÷ 25%', '2000'], ['27%', '0.27'], ['100+20−10%', '108'], ['100+10%+10%', '121'],
+    ['100−20×10%', '98'], ['200+12.5%', '225'],
+  ]) assert.equal(evaluate(expression), result, expression);
+  assert.throws(() => evaluate('500÷0%'), /divide by zero/);
+});
+
+test('percentage keypad entries support backspace, chaining, equals and AC', () => {
+  const entry = ['2', '6', '0', '5', '−', '2', '7', '%'].reduce(pressKey, initialCalculator);
+  assert.equal(pressKey(entry, '⌫').expression, '2605−27');
+  assert.equal(pressKey(entry, '=').expression, '1901.65');
+  const chained = ['+', '1', '0', '%', '='].reduce(pressKey, entry);
+  assert.equal(chained.expression, '2091.815');
+  assert.equal(pressKey(chained, 'AC').expression, '0');
+});
+
 test('every GST slab reconciles inclusive and exclusive amounts without losing a paise', () => {
   assert.deepEqual(gstSlabs, [3, 5, 12, 18, 28]);
   for (const slab of gstSlabs) {
@@ -89,4 +107,9 @@ test('calculator renders both modes and copies the current GST result', async ()
   view = render();
   assert.ok(find(view, p => p.title === 'Copy Total'));
   assert.ok(find(view, p => p.children === '100'));
+  for (const label of ['Clear', '2', '6', '0', '5', 'Subtract', '2', '7', 'Percent']) {
+    find(render(), p => p.accessibilityLabel === label).props.onPress();
+  }
+  await find(render(), p => p.title === 'Copy Total').props.onPress();
+  assert.deepEqual(copied, ['118.00', '1901.65']);
 });
