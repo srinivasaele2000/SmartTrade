@@ -3,6 +3,7 @@ import re
 from django.db.models import F, Q
 
 from .taxonomy import SUB_CATEGORIES
+from .models import Category
 
 WIRES = 'Wires & Industrial Cables'
 SWITCHGEAR = 'Modular Switchgear & Distribution'
@@ -15,6 +16,9 @@ SUB_BUSINESS_CATEGORIES = {
     'LIGHTING': LIGHTING,
     'CONDUITS_PIPES': PIPING,
     'PIPES_FITTINGS': PIPING,
+    'FAUCETS_SHOWERS': 'Bath Fittings',
+    'SANITARYWARE': 'Sanitaryware & Bathroom Accessories',
+    'WATER_TANKS': 'Water Tanks & Storage',
 }
 SERIES = ('roma', 'roma urban', 'ziva', 'zen', 'penta modular', 'infinity', 'e square')
 PLACEHOLDERS = ('uncategorized', 'uncategorised', 'untagged', 'unassigned')
@@ -44,6 +48,16 @@ def normalized_name(value):
 def is_legacy_category(name, brand_name=''):
     key = normalized_name(name)
     return not key or key in (*SERIES, *PLACEHOLDERS) or key == normalized_name(brand_name)
+
+
+def review_categories(business_type, *brand_names):
+    categories = Category.objects.filter(active=True).order_by('name', 'pk')
+    return [
+        {'id': category.pk, 'name': category.name}
+        for category in sorted(categories, key=lambda option: option.business_type != business_type)
+        if not is_legacy_category(category.name)
+        and not any(is_legacy_category(category.name, name) for name in brand_names)
+    ]
 
 
 def category_hint(*, document=None, hsn='', name=''):

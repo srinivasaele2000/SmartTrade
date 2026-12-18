@@ -1490,6 +1490,11 @@ class CatalogueExtractionTests(TestCase):
         draft = self.document.draft_items.create(page=1, name='Pipe', product_code='PIPE-41', category=pipe.name)
         result = self.client.get(self.base + 'extract/').data
         self.assertIn({'id': pipe.pk, 'name': pipe.name}, result['canonical_categories'])
+        self.assertTrue({
+            'Bath Fittings', 'Sanitaryware & Bathroom Accessories', 'Valves & Control Fittings',
+            'Pipes & Fittings', 'Water Tanks & Storage',
+        }.issubset(row['name'] for row in result['canonical_categories']))
+        self.assertEqual(result['canonical_categories'][0]['name'], 'Bath Fittings')
         self.assertNotIn('ROMA', [row['name'] for row in result['canonical_categories']])
         self.assertNotIn('Retired taxonomy', [row['name'] for row in result['canonical_categories']])
         self.assertEqual(result['default_category'], pipe.name)

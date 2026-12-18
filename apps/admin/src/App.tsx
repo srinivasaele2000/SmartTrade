@@ -3,6 +3,7 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "re
 import ReviewRequests from "./ReviewRequests";
 import Catalogue from "./Catalogue";
 import CatalogueSubCategories from "./CatalogueSubCategories";
+import CatalogueCategories from "./CatalogueCategories";
 import Distributors from "./Distributors";
 import CatalogueVault from "./CatalogueVault";
 import DealerDirectory from "./DealerDirectory";
@@ -23,7 +24,7 @@ import { apkDownloadUrl, loadApkMetadata } from './apkDownload';
 const navigationGroups = [
   {label: 'Workspace', ids: ['overview']},
   {label: 'Network', ids: ['verification', 'review-requests', 'dealers', 'dealer-directory', 'distributors']},
-  {label: 'Catalogue', ids: ['catalogue', 'sub-categories', 'catalogues', 'banners']},
+  {label: 'Catalogue', ids: ['catalogue', 'sub-categories', 'categories', 'catalogues', 'banners']},
   {label: 'Operations', ids: ['messages', 'enquiries', 'orders', 'audit']},
 ] as const;
 type DocumentItem = {
@@ -503,6 +504,7 @@ function App() {
         {accessToken && page === 'review-requests' && <ReviewRequests baseUrl={API_BASE} token={accessToken} canRestore={Boolean(account?.staff_profile?.permissions.includes("RESTORE_COMPANY"))} />}
         {accessToken && page === 'catalogue' && <Catalogue baseUrl={API_BASE} token={accessToken} permissions={account?.staff_profile?.permissions ?? []} />}
         {accessToken && page === 'sub-categories' && <CatalogueSubCategories baseUrl={API_BASE} token={accessToken} allowed={Boolean(account?.staff_profile?.permissions.includes('MODERATE_PRODUCTS'))} />}
+        {accessToken && page === 'categories' && <CatalogueCategories baseUrl={API_BASE} token={accessToken} allowed={Boolean(account?.staff_profile?.permissions.includes('MANAGE_TAXONOMY'))} />}
         {accessToken && page === 'catalogues' && <CatalogueVault baseUrl={API_BASE} token={accessToken} allowed={Boolean(account?.staff_profile?.permissions.includes('MODERATE_PRODUCTS'))} />}
         {accessToken && page === 'dealer-directory' && <DealerDirectory baseUrl={API_BASE} token={accessToken} permissions={account?.staff_profile?.permissions ?? []} />}
         {accessToken && page === 'distributors' && <Distributors baseUrl={API_BASE} token={accessToken} allowed={Boolean(account?.staff_profile?.permissions.includes('MODERATE_PRODUCTS'))} />}

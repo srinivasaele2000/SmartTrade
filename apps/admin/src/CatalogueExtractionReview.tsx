@@ -217,6 +217,9 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
   const [newBrandName, setNewBrandName] = useState(brandName ?? '');
   const [brandFeedback, setBrandFeedback] = useState('');
   const [brandChoice, setBrandChoice] = useState('');
+  const [bulkCategory, setBulkCategory] = useState('');
+  const [bulkScope, setBulkScope] = useState<'selected' | 'all'>('selected');
+  const [bulkNotice, setBulkNotice] = useState('');
   const chosenBrand = availableBrands.find(brand => String(brand.id) === brandChoice);
 
   async function provisionBrand() {
@@ -405,6 +408,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
   const eligibleCount = eligible.length;
   const selected = eligible.filter(row => row.approved);
   const approvedCount = selected.length;
+  const bulkTargets = bulkScope === 'all' ? eligible : selected;
   const redundant = duplicateSelections(selected);
   const selectableCount = eligibleCount - duplicateSelections(eligible).size;
   const allSelected = selectableCount > 0 && approvedCount === selectableCount && !redundant.size;
@@ -445,6 +449,16 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
     setRows(current => current.map(row => ({
       ...row, approved: !allSelected && isEligible(row) && !duplicates.has(row.id),
     })));
+  }
+  function applyBulkCategory() {
+    const category = categoriesById.get(bulkCategory);
+    if (busy || !category || !bulkTargets.length) return;
+    const ids = new Set(bulkTargets.map(row => row.id));
+    setRows(current => current.map(row => row.status === 'DRAFT' && ids.has(row.id)
+      ? {...row, association: bulkCategory, edits: {...row.edits, association: bulkCategory}} : row));
+    setRowErrors(current => Object.fromEntries(Object.entries(current).filter(([id]) => !ids.has(Number(id)))));
+    setPublishFeedback(undefined);
+    setBulkNotice(`Applied ${category.category__name} to ${ids.size} ${ids.size === 1 ? 'draft' : 'drafts'}.`);
   }
   function update(id: number, fields: RowEdits & {approved?: boolean}) {
     const {approved, image_url, ...edits} = fields;
@@ -641,6 +655,21 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
     </div>}
     {brandFeedback && <p role="alert">{brandFeedback}</p>}
     {!!rows.length && <form aria-label="Publish catalogue items" noValidate onSubmit={commit}>
+      {!!eligibleCount && !!categories.length && <div className="catalogue-review-toolbar">
+        <label>Bulk category <select aria-label="Bulk category" value={bulkCategory} disabled={busy}
+          onChange={event => {setBulkCategory(event.target.value); setBulkNotice('');}}>
+          <option value="">Select category</option>
+          {categories.map(option => <option key={option.id} value={option.id}>{option.category__name}</option>)}
+        </select></label>
+        <label>Apply to <select aria-label="Bulk category scope" value={bulkScope} disabled={busy}
+          onChange={event => {setBulkScope(event.target.value === 'all' ? 'all' : 'selected'); setBulkNotice('');}}>
+          <option value="selected">Selected drafts ({approvedCount})</option>
+          <option value="all">All pending drafts ({eligibleCount})</option>
+        </select></label>
+        <button type="button" className="btn-secondary" disabled={busy || !categoriesById.has(bulkCategory) || !bulkTargets.length}
+          onClick={applyBulkCategory}>Apply category</button>
+        {!!bulkNotice && <span role="status">{bulkNotice}</span>}
+      </div>}
       <div className="onboarding-table"><table className="catalogue-review-table">
         <caption>Select the products you want to publish. Unselected drafts stay available for review.</caption>
         <colgroup>{['approve', 'page', 'image', 'name', 'code', 'hsn', 'price', 'category'].map(column =>

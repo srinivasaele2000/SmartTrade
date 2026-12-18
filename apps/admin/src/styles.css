@@ -333,6 +333,9 @@ footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--border
 .extraction-badge.warning { background: #fffbeb; color: #854d0e; }
 .extraction-diagnostics details + details { margin-top: 8px; }
 .extraction-toolbar label small { display: block; color: var(--muted); }
+.catalogue-review-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin-block: 12px; }
+.catalogue-review-toolbar label { min-width: min(100%, 180px); }
+.catalogue-review-toolbar [role="status"] { align-self: center; color: var(--secondary); }
 
 .record-meta:has(.status-pill), .case-row-meta:has(.status-pill) {
   display: flex;

@@ -197,6 +197,29 @@ test('partial approval sets native indeterminate state and an indeterminate togg
   assert.equal(get(master).checked, true);
 });
 
+test('the review lists plumbing categories and bulk assignment can target selected or all pending drafts', () => {
+  const names = ['Bath Fittings', 'Sanitaryware & Bathroom Accessories', 'Valves & Control Fittings',
+    'Pipes & Fittings', 'Water Tanks & Storage'];
+  const categories = names.map((name, index) => ({id: 21 + index, category__name: name, canonical: true}));
+  const rows = Array.from({length: 488}, (_, index) => ({
+    id: index + 1, product_code: 'WATER-' + index, association: '', status: 'DRAFT',
+  }));
+  const get = review(categories, undefined, rows);
+  assert.deepEqual(get('Category for row 1').children[1].map(option => option.props.children[0]), names);
+  get('Select all eligible rows').onChange();
+  get('Bulk category').onChange({target: {value: '21'}});
+  get('Apply category').onClick();
+  assert.equal(get('Category for row 1').value, '21');
+  assert.equal(get('Category for row 488').value, '21');
+  assert.equal(get('Publish selected items (488)').disabled, false);
+  get('Select all eligible rows').onChange();
+  get('Bulk category scope').onChange({target: {value: 'all'}});
+  get('Bulk category').onChange({target: {value: '23'}});
+  get('Apply category').onClick();
+  assert.equal(get('Category for row 488').value, '23');
+  assert.equal(get('Publish selected items (0)').disabled, true);
+});
+
 test('rows without categories can be selected, but cannot be published until assigned', () => {
   const get = review([]);
   assert.equal(get('Select all eligible rows').disabled, false);

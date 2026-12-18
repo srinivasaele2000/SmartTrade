@@ -15,7 +15,7 @@ class StrictSerializer(serializers.ModelSerializer):
 class CategorySerializer(StrictSerializer):
     class Meta:
         model = Category
-        fields = ['id', 'name', 'active']
+        fields = ['id', 'name', 'active', 'business_type']
         read_only_fields = ['id']
 
 

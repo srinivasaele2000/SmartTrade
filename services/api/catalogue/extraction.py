@@ -24,7 +24,7 @@ from .items import ItemFields, ItemOutput, catalogue_product
 from .pdf_inspection import stored_page_count
 from .media import storage, validate_file, validate_image
 from .views import eligible_products
-from .tagging import category_hint, is_legacy_category, normalized_name
+from .tagging import category_hint, is_legacy_category, normalized_name, review_categories
 from .models import BrandCategory, Category, CatalogueAudit, CatalogueDocument, DraftCatalogueItem, Product, ProductMedia
 from .services.catalogue_layout import SPACED_SKU, code_value
 
@@ -325,12 +325,7 @@ class StaffExtraction(APIView):
             code__isnull=False,
         ).order_by('code').values_list('code', flat=True).distinct()
         published = eligible_products()
-        canonical = [
-            {'id': category.pk, 'name': category.name}
-            for category in Category.objects.filter(active=True).order_by('name', 'pk')
-            if not is_legacy_category(category.name, document.brand_name) and
-               not (brand and is_legacy_category(category.name, brand.name))
-        ]
+        canonical = review_categories(document.business_type, document.brand_name, brand.name if brand else '')
         return Response({'rows': rows, 'categories': options, 'canonical_categories': canonical,
                          'default_category': category_hint(document=document), 'brand_resolved': brand is not None,
                          'resolved_brand': brand_metadata(brand) if brand else None,

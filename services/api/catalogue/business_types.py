@@ -21,6 +21,7 @@ def with_business_type(query):
     return query.alias(
         source_business_type=Subquery(source.values('source_document__business_type')[:1]),
     ).annotate(catalogue_business_type=Case(
+        When(~Q(brand_category__category__business_type=''), then='brand_category__category__business_type'),
         When(source_business_type__isnull=False, then='source_business_type'),
         When(LEGACY_PLUMBING, then=Value('PLUMBING')),
         default=Value('ELECTRICAL'),

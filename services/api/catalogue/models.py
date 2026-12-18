@@ -11,6 +11,7 @@ from .taxonomy import CATALOGUE_BUSINESS_KEYS, CATALOGUE_BUSINESS_TYPES
 class Category(models.Model):
     name = models.CharField(max_length=120, unique=True)
     active = models.BooleanField(default=True)
+    business_type = models.CharField(max_length=18, choices=CATALOGUE_BUSINESS_TYPES, blank=True, default='')
 
 
 class Brand(models.Model):
