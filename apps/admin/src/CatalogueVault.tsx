@@ -9,7 +9,7 @@ type Document = {key: string; business_type: CatalogueBusinessType; sub_category
   filename: string; content_type: string; file_size_bytes: number; created_at: string; is_active: boolean; brand_ready?: boolean; page_count?: number | null};
 const path = '/admin/catalogues/';
 type Inspection = {brand_name: string; catalogue_title: string; business_type: string; sub_business: string; page_count: number};
-const pdfLimitMb = 100;
+const pdfLimitMb = 200;
 const imageLimitMb = 2;
 
 function pdfBrandNotice(document: Document) {

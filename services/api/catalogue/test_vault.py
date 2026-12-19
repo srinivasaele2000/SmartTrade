@@ -142,17 +142,19 @@ class CatalogueVaultTests(TestCase):
         pdf.drawString(20, 100, 'Large catalogue fixture')
         pdf.save()
         prefix = buffer.getvalue().rsplit(b'%%EOF', 1)[0]
-        content = prefix.ljust(MAX_CATALOGUE_PDF_BYTES - 5) + b'%%EOF'
+        content = prefix.ljust(150 * 1024 * 1024 - 5) + b'%%EOF'
         uploaded = self.upload(SimpleUploadedFile('large.pdf', content, 'application/pdf'))
         self.assertEqual(uploaded.status_code, 201, uploaded.data)
         self.assertEqual(uploaded.data['file_size_bytes'], len(content))
+        del content
+        self.assertEqual(MAX_CATALOGUE_PDF_BYTES, 209715200)
 
-        for name, mime, payload, limit in (
-            ('oversized.pdf', 'application/pdf', content + b'\n', 100),
-            ('oversized.png', 'image/png', b'x' * (2 * 1024 * 1024 + 1), 2),
+        for name, mime, size, limit in (
+            ('oversized.pdf', 'application/pdf', MAX_CATALOGUE_PDF_BYTES + 1, 200),
+            ('oversized.png', 'image/png', 2 * 1024 * 1024 + 1, 2),
         ):
             with self.subTest(name=name):
-                rejected = self.upload(SimpleUploadedFile(name, payload, mime))
+                rejected = self.upload(SimpleUploadedFile(name, b'x' * size, mime))
                 self.assertEqual(rejected.status_code, 400, rejected.data)
                 self.assertContains(rejected, f'File size exceeds the {limit} MB limit.', status_code=400)
         self.assertEqual(CatalogueDocument.objects.count(), 1)

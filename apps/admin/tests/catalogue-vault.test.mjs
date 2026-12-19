@@ -50,12 +50,13 @@ function fixture(requestApi = async () => {}) {
   return {render, calls, filters: () => Object.fromEntries(new URLSearchParams(filters)), pageNumber: () => pageNumber, validate: module.exports.validateVaultFileSize};
 }
 
-test('Vault accepts 100 MB PDFs and keeps the 2 MB image limit', () => {
+test('Vault accepts PDFs through 200 MB and keeps the 2 MB image limit', () => {
   const {validate} = fixture();
-  const size = 100 * 1024 * 1024;
+  const size = 200 * 1024 * 1024;
+  validate({name: 'price.pdf', type: 'application/pdf', size: 150 * 1024 * 1024});
   validate({name: 'price.pdf', type: 'application/pdf', size});
   validate({name: 'price.PDF', type: '', size});
-  assert.throws(() => validate({name: 'price.pdf', type: 'application/pdf', size: size + 1}), /100 MB/);
+  assert.throws(() => validate({name: 'price.pdf', type: 'application/pdf', size: size + 1}), /File size exceeds the 200 MB limit\./);
   assert.throws(() => validate({name: 'photo.png', type: 'image/png', size: 2 * 1024 * 1024 + 1}), /2 MB/);
 });
 
