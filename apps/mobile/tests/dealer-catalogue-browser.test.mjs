@@ -60,8 +60,9 @@ function fixture(platform = 'android', groups = []) {
       ? [{id: 'ELECTRICAL', brand_count: 2, item_count: 2}, {id: 'PLUMBING', brand_count: 1, item_count: 1}]
       : {count: 2, sub_categories: groups}}})},
     './useDebouncedSearch': {useDebouncedSearch: () => ({
-      text, query: text.trim(), change(value) {text = value;}, submit() {}, pending: false,
+      text, query: text.trim(), change(value) {text = value;}, commit(value) {text = value;}, submit() {}, pending: false,
     })},
+    './useVoiceSearch': {useVoiceSearch: onResult => ({available: true, listening: false, toggle: () => onResult('Anchor switch')})},
     './catalogue-pages': {catalogueBatchSize: 50},
     './CatalogueListFooter': {CatalogueListFooter: () => null},
     './useCataloguePages': {useCataloguePages(loader, enabled) {
@@ -127,6 +128,16 @@ function fixture(platform = 'android', groups = []) {
     back: () => hardwareBack(),
   };
 }
+
+test('a recognized query updates the catalogue search and filters matching products', async () => {
+  const app = fixture();
+  await app.refresh();
+  app.get('Start voice search').props.onPress();
+  await app.refresh();
+  assert.equal(app.get('Search catalogue items').props.value, 'Anchor switch');
+  assert.ok(app.requests.some(path => new URLSearchParams(path.split('?')[1]).get('search') === 'Anchor switch'));
+  assert.deepEqual(app.products(), ['Anchor switch']);
+});
 
 test('dealer landing shows only business cards, then scopes brands and categories until Back', async () => {
   const app = fixture();

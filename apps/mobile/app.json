@@ -26,7 +26,12 @@
       "expo-font",
       "expo-sharing",
       "expo-secure-store",
-      ["expo-image-picker", {"cameraPermission": "Take a photo to attach to a SmartTrade support message.", "photosPermission": "Choose a photo to attach to a SmartTrade support message.", "microphonePermission": false}]
+      ["expo-image-picker", {"cameraPermission": "Take a photo to attach to a SmartTrade support message.", "photosPermission": "Choose a photo to attach to a SmartTrade support message."}],
+      ["expo-speech-recognition", {
+        "microphonePermission": "Allow SmartTrade to use the microphone for voice product search.",
+        "speechRecognitionPermission": "Allow SmartTrade to convert your speech into product search queries.",
+        "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
+      }]
     ]
   }
 }

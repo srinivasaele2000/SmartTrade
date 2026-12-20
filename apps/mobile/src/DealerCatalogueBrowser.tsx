@@ -3,7 +3,7 @@ import {catalogueBatchSize} from './catalogue-pages';
 import {CatalogueListFooter} from './CatalogueListFooter';
 import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View} from 'react-native';
-import {ArrowRight, Search, Boxes, Cable, Lightbulb, Plug, Store, Wrench} from './icons';
+import {ArrowRight, Search, Boxes, Cable, Lightbulb, Microphone, MicrophoneActive, Plug, Store, Wrench} from './icons';
 import type {ApiClient, Brand, CatalogueBusinessType, Page} from './api';
 import {Button} from './Button';
 import {CatalogueGrid} from './CatalogueBrowseCards';
@@ -11,6 +11,7 @@ import {type CatalogueItem, estimatePage} from './dealer-estimates';
 import {HistoryPager} from './HistoryPager';
 import {useHistoryPage} from './useHistoryPage';
 import {useDebouncedSearch} from './useDebouncedSearch';
+import {useVoiceSearch} from './useVoiceSearch';
 import {useResource} from './useResource';
 import {useScrollToTop, type ScreenScrollRef} from './useScrollToTop';
 import {JumpScrollView} from './JumpScrollView';
@@ -65,6 +66,8 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
   active?: boolean; searchRequest?: {text: string}; onSearchHandled?: () => void;
 }) {
   const search = useDebouncedSearch();
+  const voice = useVoiceSearch(search.commit, active);
+  const VoiceIcon = voice.listening ? MicrophoneActive : Microphone;
   const [businessType, setBusinessType] = useState<CatalogueBusinessType>();
   const business = businessTypes.find(type => type.id === businessType);
   const businessCounts = useResource(useCallback(async signal => {
@@ -193,6 +196,12 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
       <TextInput placeholderTextColor={trade.secondary} accessibilityLabel="Search catalogue items" placeholder={series ? 'Search this sub-category' : brand ? 'Search this brand by name, code or HSN' : category ? 'Search this category' : 'Search all items by name, code, HSN or brand'}
         style={styles.input} value={search.text} onChangeText={search.change}
         autoCorrect={false} returnKeyType="search" onSubmitEditing={search.submit} />
+      {voice.available && <Pressable accessibilityRole="button"
+        accessibilityLabel={voice.listening ? 'Stop voice search' : 'Start voice search'}
+        accessibilityState={{selected: voice.listening}}
+        style={[styles.voiceButton, voice.listening && styles.voiceListening]} onPress={() => void voice.toggle()}>
+        <VoiceIcon size={20} color={voice.listening ? '#fff' : trade.accent} />
+      </Pressable>}
       {!!search.text && <Button variant="tertiary" compact icon="close" gridIconOnly title="×" accessibilityLabel="Clear item search" onPress={() => search.change('')} />}
       <Button variant="primary" compact title="Search" onPress={search.submit} />
     </View></View>
@@ -311,6 +320,8 @@ const styles = StyleSheet.create({
   search: {flexDirection: 'row', alignItems: 'center', gap: 8, padding: 7, paddingLeft: 12,
     borderRadius: trade.pillRadius, borderWidth: 1, borderColor: trade.border, backgroundColor: trade.input},
   input: {fontFamily: font.regular, flex: 1, minWidth: 0, minHeight: 40, paddingHorizontal: 4, paddingVertical: 6, fontSize: 14, color: trade.ink},
+  voiceButton: {width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center'},
+  voiceListening: {backgroundColor: trade.accent},
   card: {flex: 1, minHeight: 100, padding: 10, gap: 6, borderWidth: 1, borderColor: trade.border,
     borderRadius: trade.cardRadius, backgroundColor: trade.surface, ...cardElevation},
   cardTop: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
