@@ -71,7 +71,8 @@ type VerificationCase = {
   documents: DocumentItem[];
 };
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/+$/, "");
+const API_BASE = (import.meta.env.VITE_API_BASE_URL?.trim()
+  || (import.meta.env.DEV ? "/api/v1" : "https://admin.smarttradepro.tech/api/v1")).replace(/\/+$/, "");
 
 const apiRequest = <T,>(path: string, token?: string, init: RequestInit = {}) => requestApi<T>(API_BASE, path, token, init);
 

@@ -11,7 +11,7 @@ $mobile = Join-Path $project 'apps\mobile'
 $version = (Get-Content -Raw -LiteralPath (Join-Path $mobile 'package.json') | ConvertFrom-Json).version
 if ($version -notmatch '^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$') { throw 'Invalid mobile package version.' }
 $output = Join-Path $project 'client-presentation\apk'
-$apiUrl = 'http://189.72.155.44/api/v1'
+$apiUrl = 'https://admin.smarttradepro.tech/api/v1'
 $vps = 'root@189.72.155.44'
 $releaseDir = '/opt/smarttrade/releases/apk'
 $filename = 'SmartTrade-latest.apk'
@@ -130,7 +130,7 @@ try {
         "mv -fT '$filename' '$releaseDir/$filename' && mv -fT apk-meta.json '$releaseDir/apk-meta.json'"
     & ssh $vps $publish
     if ($LASTEXITCODE -ne 0) { throw 'The VPS did not finish promoting the APK and metadata.' }
-    Write-Output "Published $($artifact.FullName) to http://189.72.155.44/downloads/$filename"
+    Write-Output "Published $($artifact.FullName) to https://admin.smarttradepro.tech/downloads/$filename"
 } finally {
     if ($staging) { & ssh $vps "rm -f '$staging/$filename' '$staging/apk-meta.json' && rmdir '$staging'" }
     if (Test-Path -LiteralPath $meta) { Remove-Item -LiteralPath $meta }

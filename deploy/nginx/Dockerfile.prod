@@ -3,7 +3,7 @@ WORKDIR /app
 COPY apps/admin/package.json apps/admin/package-lock.json ./
 RUN npm ci
 COPY apps/admin/ ./
-ARG VITE_API_BASE_URL=/api/v1
+ARG VITE_API_BASE_URL=https://admin.smarttradepro.tech/api/v1
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm run build
 
@@ -12,7 +12,7 @@ WORKDIR /app
 COPY apps/mobile/package.json apps/mobile/package-lock.json ./
 RUN npm ci
 COPY apps/mobile/ ./
-ARG EXPO_PUBLIC_API_URL=/api/v1
+ARG EXPO_PUBLIC_API_URL=https://admin.smarttradepro.tech/api/v1
 ENV EXPO_PUBLIC_API_URL=${EXPO_PUBLIC_API_URL} \
     EXPO_PUBLIC_ENABLE_DEMO_ROLES=false \
     SMARTTRADE_WEB_BASE_PATH=/app \

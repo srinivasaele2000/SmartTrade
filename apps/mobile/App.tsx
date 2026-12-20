@@ -50,9 +50,8 @@ import { inr, indianPinDigits, INDIAN_PIN, PIN_HELP } from './src/india';
 import {font, cardElevation, trade, tradeType} from './src/trade-theme';
 
 const configuredApi = process.env.EXPO_PUBLIC_API_URL?.trim();
-const api = new ApiClient(Platform.OS === 'web'
-  ? new URL(configuredApi || '/api/v1', window.location.origin).href
-  : configuredApi ?? '');
+const apiBase = configuredApi || 'https://admin.smarttradepro.tech/api/v1';
+const api = new ApiClient(Platform.OS === 'web' ? new URL(apiBase, window.location.origin).href : apiBase);
 const demoPersonas = configuredDemoPersonas(api.base, process.env.EXPO_PUBLIC_ENABLE_DEMO_ROLES, {
   PERSONAL: process.env.EXPO_PUBLIC_DEMO_BUYER_MOBILE,
   BUSINESS: process.env.EXPO_PUBLIC_DEMO_DEALER_MOBILE,
