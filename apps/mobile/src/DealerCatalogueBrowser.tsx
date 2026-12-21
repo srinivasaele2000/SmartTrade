@@ -12,6 +12,8 @@ import {HistoryPager} from './HistoryPager';
 import {useHistoryPage} from './useHistoryPage';
 import {useDebouncedSearch} from './useDebouncedSearch';
 import {useVoiceSearch} from './useVoiceSearch';
+import {DealerPromotions} from './DealerPromotions';
+import type {DealerBanner} from './DealerBannerCarousel';
 import {useResource} from './useResource';
 import {useScrollToTop, type ScreenScrollRef} from './useScrollToTop';
 import {JumpScrollView} from './JumpScrollView';
@@ -59,11 +61,12 @@ function ChoiceCard({api, token, kind, choice, businessType, onPress}: {
   </Pressable>;
 }
 
-export default function DealerCatalogueBrowser({api, token, renderItems, screenScroll, intro, active = true, searchRequest, onSearchHandled}: {
+export default function DealerCatalogueBrowser({api, token, renderItems, screenScroll, intro, active = true, searchRequest, onSearchHandled, onOpenProduct, onOpenSupport}: {
   api: ApiClient; token: string; renderItems: (items: CatalogueItem[], layout: 'billing' | 'grid') => ReactNode;
   screenScroll?: ScreenScrollRef;
   intro?: ReactNode;
   active?: boolean; searchRequest?: {text: string}; onSearchHandled?: () => void;
+  onOpenProduct?: (id: number) => void; onOpenSupport?: () => void;
 }) {
   const search = useDebouncedSearch();
   const voice = useVoiceSearch(search.commit, active);
@@ -102,6 +105,18 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
     setRoot({kind, choice});
     if (kind === 'brand') setBrand(choice);
     else setCategory(choice);
+  }
+  function openPromotion(banner: DealerBanner) {
+    if (banner.target_type === 'support_chat') onOpenSupport?.();
+    if (banner.target_type === 'item' && banner.target_item_id) onOpenProduct?.(banner.target_item_id);
+    if (banner.target_type === 'brand' && banner.target_brand_id) {
+      reset(); setBusinessType(undefined);
+      setBrand({id: String(banner.target_brand_id), name: banner.target_brand_name || 'Brand items'});
+    }
+    if (banner.target_type === 'category' && banner.target_category_id) {
+      reset(); setBusinessType(undefined);
+      setCategory({id: String(banner.target_category_id), name: banner.target_category_name || 'Category items'});
+    }
   }
   function stepBack() {
     if (root && hasHierarchy && showProducts) {
@@ -209,6 +224,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
       onScroll={active && showGrid && !search.pending ? products.onScroll : undefined}
       contentContainerStyle={styles.container}>
     {intro}
+    {active && !businessType && !inResults && <DealerPromotions api={api} token={token} onOpen={openPromotion} />}
     {inResults && <View style={[styles.heading, styles.resultHeading]}>
       <Button variant="tertiary" icon="back" title={resultDepth === 2 ? `Back to ${root?.choice.name} Sub-Categories` : business ? 'Back to Brands & Categories' : 'All Business Types'} onPress={back} />
       <Text style={tradeType.meta}>{['Catalog', business?.name, root?.choice.name, series && groups.find(group => group.id === series)?.name].filter(Boolean).join(' › ')}</Text>

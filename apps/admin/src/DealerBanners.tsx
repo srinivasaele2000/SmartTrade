@@ -26,26 +26,30 @@ function asIst(value: string | null) {
 
 function usePreview(base: string, token: string, imagePath?: string, file?: File) {
   const [url, setUrl] = useState('');
+  const [error, setError] = useState('');
   useEffect(() => {
     const controller = new AbortController();
     let objectUrl = '';
     setUrl('');
+    setError('');
     const show = (blob: Blob) => {
       if (controller.signal.aborted) return;
       objectUrl = URL.createObjectURL(blob);
       setUrl(objectUrl);
     };
     if (file) show(file);
-    else if (imagePath) void apiResponse(base, imagePath, token, {signal: controller.signal}).then(r => r.blob()).then(show).catch(() => {});
+    else if (imagePath) void apiResponse(base, imagePath, token, {signal: controller.signal}).then(r => r.blob()).then(show).catch(() => {
+      if (!controller.signal.aborted) setError('Could not load the banner image.');
+    });
     return () => {controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl);};
   }, [base, token, imagePath, file]);
-  return url;
+  return {url, error};
 }
 
 type Card = Pick<Banner, 'banner_type' | 'theme_preset' | 'badge_text' | 'title' | 'subtitle' | 'target_type'>;
 function BannerPreview({base, token, card, imagePath, file}: {base: string; token: string; card: Card; imagePath?: string | null; file?: File}) {
   const isText = card.banner_type === 'text';
-  const url = usePreview(base, token, isText ? undefined : imagePath ?? undefined, isText ? undefined : file);
+  const {url, error} = usePreview(base, token, isText ? undefined : imagePath ?? undefined, isText ? undefined : file);
   if (isText) return <div className="promo-preview promo-text" style={{backgroundColor: themes[card.theme_preset][1]}}>
     <div className="promo-pills">
       {card.badge_text && <span>{card.badge_text}</span>}
@@ -56,7 +60,7 @@ function BannerPreview({base, token, card, imagePath, file}: {base: string; toke
   return <div className="promo-preview">{url ? <>
     <img src={url} alt={card.title || 'Banner preview'} />
     {card.subtitle && <span className="promo-caption">{card.subtitle}</span>}
-  </> : <span>Banner preview</span>}</div>;
+  </> : error ? <span role="status">{error}</span> : <span>{imagePath ? 'Loading banner image…' : 'Banner preview'}</span>}</div>;
 }
 
 export default function DealerBanners({base, token}: {base: string; token: string}) {
@@ -112,6 +116,7 @@ export default function DealerBanners({base, token}: {base: string; token: strin
       const upload = form.banner_type === 'image' ? file : undefined;
       if (form.banner_type === 'image' && !editing?.image_url && !upload) throw new Error('Choose a banner image.');
       if (upload && upload.size > 8 * 1024 * 1024) throw new Error('Choose an image up to 8 MB.');
+      if (form.starts_at && form.ends_at && form.ends_at < form.starts_at) throw new Error('Banner end time must be on or after the start time.');
       if (form.banner_type === 'text' && !form.title.trim()) throw new Error('Enter a headline.');
       if (choosesTarget && !form.target) throw new Error('Choose the tap destination.');
       const fields = {...form, title: form.title.trim(), sort_order: Number(form.sort_order),
@@ -154,7 +159,7 @@ export default function DealerBanners({base, token}: {base: string; token: strin
         </div>
         {form.banner_type === 'image' ? <>
           <label>Banner image <input key={editing?.id ?? revision} type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setFile(e.target.files?.[0])} /></label>
-          <small>Use wide artwork for the 16:9 preview. JPEG, PNG or WebP up to 8 MB.</small>
+          <small>Use wide artwork for the 16:9 preview. JPEG, PNG or WebP up to 8 MB and 4096 × 4096 pixels.</small>
         </> : <>
           <label>Badge label <input placeholder="ANNOUNCEMENT" maxLength={40} value={form.badge_text} onChange={e => setForm({...form, badge_text: e.target.value})} /></label>
           <div className="promo-swatches" role="group" aria-label="Card color theme">

@@ -22,8 +22,7 @@ def banners():
     return DealerBanner.objects.select_related('target_brand', 'target_category')
 
 
-def current():
-    now = timezone.now()
+def current(now):
     return banners().filter(is_active=True).filter(
         Q(starts_at__isnull=True) | Q(starts_at__lte=now),
         Q(ends_at__isnull=True) | Q(ends_at__gte=now),
@@ -122,15 +121,16 @@ class DealerBanners(PrivateBannerView):
     def get(self, request, pk=None):
         if not dealer_contacts_complete(request.user):
             raise DealerOnboardingRequired()
+        now = timezone.now()
         if pk is not None:
-            return self.image(get_object_or_404(current(), pk=pk))
-        rows = list(current())
+            return self.image(get_object_or_404(current(now), pk=pk))
+        rows = list(current(now))
         products = visible_catalogue(request)
         available = {}
         for kind, field in (('brand', 'brand_category__brand_id'), ('category', 'brand_category__category_id'), ('item', 'pk')):
             ids = {getattr(row, f'target_{kind}_id') for row in rows if row.target_type == kind}
-            available[kind] = set(products.filter(**{f'{field}__in': ids}).values_list(field, flat=True).distinct())
-        now = timezone.now()
+            eligible = products if kind == 'item' else products.filter(catalogue_price__isnull=False)
+            available[kind] = set(eligible.filter(**{f'{field}__in': ids}).values_list(field, flat=True).distinct())
         return Response({'banners': [output(row, 'dealer', now, available) for row in rows]})
 
 

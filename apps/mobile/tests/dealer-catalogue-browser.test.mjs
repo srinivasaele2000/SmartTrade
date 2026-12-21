@@ -63,6 +63,7 @@ function fixture(platform = 'android', groups = []) {
       text, query: text.trim(), change(value) {text = value;}, commit(value) {text = value;}, submit() {}, pending: false,
     })},
     './useVoiceSearch': {useVoiceSearch: onResult => ({available: true, listening: false, toggle: () => onResult('Anchor switch')})},
+    './DealerPromotions': {DealerPromotions: props => jsx('DealerPromotions', props)},
     './catalogue-pages': {catalogueBatchSize: 50},
     './CatalogueListFooter': {CatalogueListFooter: () => null},
     './useCataloguePages': {useCataloguePages(loader, enabled) {
@@ -121,6 +122,7 @@ function fixture(platform = 'android', groups = []) {
     },
     productPager: () => nodes.find(node => node.type === 'HistoryPager' && node.props.state.data?.results.some(item => item.price_per_unit || item.series)),
     get: label => nodes.find(node => node.props?.title === label || node.props?.accessibilityLabel === label),
+    promotions: () => nodes.find(node => node.type === 'DealerPromotions'),
     columnCounts: label => nodes.find(node => node.props?.accessibilityLabel === label).props.children
       .map(row => row.props.children.flat().length),
     products: () => nodes.filter(node => node.type === 'Product').map(node => node.props.name),
@@ -128,6 +130,16 @@ function fixture(platform = 'android', groups = []) {
     back: () => hardwareBack(),
   };
 }
+
+test('dealer landing renders promotions and a brand promotion opens its filtered products', async () => {
+  const app = fixture();
+  await app.refresh();
+  app.promotions().props.onOpen({target_type: 'brand', target_brand_id: 7, target_brand_name: 'ANCHOR'});
+  await app.refresh();
+  assert.equal(app.promotions(), undefined);
+  assert.ok(app.requests.some(path => new URLSearchParams(path.split('?')[1]).get('brand') === '7'));
+  assert.deepEqual(app.products(), ['Anchor switch']);
+});
 
 test('a recognized query updates the catalogue search and filters matching products', async () => {
   const app = fixture();

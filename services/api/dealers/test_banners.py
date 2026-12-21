@@ -75,6 +75,9 @@ class DealerBannerTests(TestCase):
         self.assertEqual(APIClient().get(image).status_code, 401)
         downloaded = self.mobile.get(image)
         self.assertEqual(downloaded['Content-Type'], 'image/png')
+        self.assertEqual(downloaded['Cache-Control'], 'private, no-store')
+        self.assertEqual(downloaded['X-Content-Type-Options'], 'nosniff')
+        self.assertTrue(feed[0]['image_url'].startswith('/banners/dealer/'))
         self.assertTrue(b''.join(downloaded.streaming_content).startswith(b'\x89PNG'))
         ids = [second, first, *[item.data['id'] for item in items[2:]]]
         self.assertEqual(self.staff.post(self.admin_url + 'reorder/', {'ids': ids}, format='json').status_code, 200)

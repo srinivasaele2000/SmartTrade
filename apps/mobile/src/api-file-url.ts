@@ -13,3 +13,8 @@ export function resolveApiFileUrl(base: string, reference: string, kind = 'invoi
   }
   return file.href;
 }
+
+export function resolveBannerImageUrl(base: string, reference: string): string {
+  const url = reference.startsWith('/banners/') ? base.replace(/\/+$/, '') + reference : reference;
+  return resolveApiFileUrl(base, url, 'banner image');
+}

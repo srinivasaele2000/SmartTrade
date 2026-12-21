@@ -2,6 +2,7 @@ import {ArrowRight} from './icons';
 import {useEffect, useRef, useState, type ComponentRef} from 'react';
 import {Animated, AppState, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {Image} from 'expo-image';
+import {resolveBannerImageUrl} from './api-file-url';
 
 const themes = {emerald: '#104537', indigo: '#302a73', amber: '#783a0a', slate: '#243247', crimson: '#831f3d'};
 const cta = {none: '', brand: 'Shop Brand', category: 'Browse Category', item: 'View Product', support_chat: 'Chat with Admin'};
@@ -11,7 +12,19 @@ export type DealerBanner = {
   banner_type?: 'image' | 'text'; theme_preset?: keyof typeof themes; badge_text?: string;
   target_type: 'none' | 'brand' | 'category' | 'item' | 'support_chat';
   target_brand_id: number | null; target_category_id: number | null; target_item_id: number | null;
+  target_brand_name?: string | null; target_category_name?: string | null;
 };
+
+function BannerArtwork({base, token, path}: {base: string; token: string; path: string}) {
+  const [failed, setFailed] = useState(false);
+  let uri: string | undefined;
+  try {uri = resolveBannerImageUrl(base, path);} catch {}
+  if (!uri || failed) return <View style={styles.unavailable}>
+    <Text>Banner image unavailable</Text>
+  </View>;
+  return <Image source={{uri, headers: {Authorization: `Bearer ${token}`}}}
+    style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="none" onError={() => setFailed(true)} />;
+}
 
 function TextBanner({banner, width, withDots}: {banner: DealerBanner; width: number; withDots: boolean}) {
   const actionLabel = cta[banner.target_type];
@@ -88,8 +101,7 @@ export default function DealerBannerCarousel({banners, base, token, onOpen}: {
           accessibilityLabel={[banner.badge_text, banner.title, banner.subtitle, cta[banner.target_type]].filter(Boolean).join('. ') || 'Dealer promotion'}
           disabled={!action} onPress={() => onOpen(banner)}>
           {textOnly ? <TextBanner banner={banner} width={width} withDots={count > 1} /> : <>
-            <Image source={{uri: base + banner.image_url, headers: {Authorization: `Bearer ${token}`}}}
-              style={StyleSheet.absoluteFill} contentFit="cover" cachePolicy="none" />
+            <BannerArtwork key={banner.image_url} base={base} token={token} path={banner.image_url!} />
             {!!banner.subtitle && <View style={[styles.caption, count > 1 && styles.captionWithDots]}>
               <Text style={styles.captionText} numberOfLines={2}>{banner.subtitle}</Text>
             </View>}
@@ -112,6 +124,7 @@ export default function DealerBannerCarousel({banners, base, token, onOpen}: {
 
 const styles = StyleSheet.create({
   hero: {aspectRatio: 16 / 9, borderRadius: 12, overflow: 'hidden', backgroundColor: '#e6eee9', elevation: 2},
+  unavailable: {flex: 1, alignItems: 'center', justifyContent: 'center'},
   textCard: {flex: 1, justifyContent: 'center', paddingTop: 10, gap: 5, overflow: 'hidden'},
   accent: {position: 'absolute', borderRadius: 999, backgroundColor: '#ffffff18'},
   outline: {position: 'absolute', borderRadius: 999, borderWidth: 1, borderColor: '#ffffff4d'},
