@@ -1,11 +1,13 @@
 [CmdletBinding()]
 param(
     [switch]$SkipBuild,
+    [switch]$Clean,
     [string]$ApkPath
 )
 
 $ErrorActionPreference = 'Stop'
 if ($ApkPath -and !$SkipBuild) { throw '-ApkPath requires -SkipBuild.' }
+if ($Clean -and $SkipBuild) { throw '-Clean cannot be combined with -SkipBuild.' }
 $project = Split-Path $PSScriptRoot
 $mobile = Join-Path $project 'apps\mobile'
 $version = (Get-Content -Raw -LiteralPath (Join-Path $mobile 'package.json') | ConvertFrom-Json).version
@@ -42,6 +44,8 @@ if (!$SkipBuild) {
         EXPO_PUBLIC_ENABLE_DEMO_ROLES = 'false'
         EXPO_NO_DOTENV = '1'
         NODE_ENV = 'production'
+        # Expo ignores React Native's automatic Metro cache reset in CI mode.
+        CI = $(if ($Clean) { '0' } else { '1' })
         ANDROID_HOME = $sdk
         ANDROID_SDK_ROOT = $sdk
     }
@@ -64,8 +68,14 @@ if (!$SkipBuild) {
             $previousEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
             [Environment]::SetEnvironmentVariable($name, $buildEnv[$name], 'Process')
         }
-        # The JS bundle depends on the API URL and demo flag, which Gradle does not track as task inputs.
-        & .\gradlew.bat :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --rerun-tasks --console=plain --no-daemon
+        $gradleArgs = @(':app:assembleRelease', '-PreactNativeArchitectures=arm64-v8a', '--console=plain')
+        if ($Clean) {
+            & .\gradlew.bat clean --console=plain
+            if ($LASTEXITCODE -ne 0) { throw 'Android clean failed.' }
+            $gradleArgs += '--no-build-cache'
+        }
+        # app/build.gradle tracks the public Expo bundle settings as task inputs.
+        & .\gradlew.bat @gradleArgs
         if ($LASTEXITCODE -ne 0) { throw 'Android release build failed.' }
         $candidate = Join-Path (Get-Location).Path 'app\build\outputs\apk\release\app-release.apk'
     } finally {
