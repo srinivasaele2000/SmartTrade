@@ -16,6 +16,7 @@ function fixture(platform = 'android', groups = []) {
   let stateIndex, refIndex, historyIndex, resourceIndex;
   let text = '';
   let hardwareBack;
+  let supportOpened = false;
   const products = [
     {id: 1, name: 'Anchor switch', brand: '7', category: '2', series: '19'},
     {id: 2, name: 'Other cable', brand: '8', category: '3'},
@@ -80,6 +81,7 @@ function fixture(platform = 'android', groups = []) {
       requests.push(path);
       const filters = new URL(path, 'http://example.test').searchParams;
       return page(products.filter(p =>
+        (!filters.get('item') || String(p.id) === filters.get('item')) &&
         (!filters.get('business_type') || (p.id === 3) === (filters.get('business_type') === 'PLUMBING')) &&
         (!filters.get('sub_category') || p.series === filters.get('sub_category')) &&
         (!filters.get('brand') || p.brand === filters.get('brand')) &&
@@ -105,7 +107,8 @@ function fixture(platform = 'android', groups = []) {
         else {nodes.push(node); visit(node.props?.children);}
       }
     }
-    visit(exports.default({api, token: 'fixture', renderItems: (rows, layout) => rows.map(row => jsx('Product', {name: row.name, layout}))}));
+    visit(exports.default({api, token: 'fixture', onOpenSupport: () => {supportOpened = true;},
+      renderItems: (rows, layout) => rows.map(row => jsx('Product', {name: row.name, layout}))}));
   }
   async function refresh() {
     render();
@@ -123,6 +126,7 @@ function fixture(platform = 'android', groups = []) {
     productPager: () => nodes.find(node => node.type === 'HistoryPager' && node.props.state.data?.results.some(item => item.price_per_unit || item.series)),
     get: label => nodes.find(node => node.props?.title === label || node.props?.accessibilityLabel === label),
     promotions: () => nodes.find(node => node.type === 'DealerPromotions'),
+    supportOpened: () => supportOpened,
     columnCounts: label => nodes.find(node => node.props?.accessibilityLabel === label).props.children
       .map(row => row.props.children.flat().length),
     products: () => nodes.filter(node => node.type === 'Product').map(node => node.props.name),
@@ -139,6 +143,28 @@ test('dealer landing renders promotions and a brand promotion opens its filtered
   assert.equal(app.promotions(), undefined);
   assert.ok(app.requests.some(path => new URLSearchParams(path.split('?')[1]).get('brand') === '7'));
   assert.deepEqual(app.products(), ['Anchor switch']);
+});
+
+test('product and category promotions filter Catalog Items and support opens Admin Support', async () => {
+  for (const [banner, filter, product] of [
+    [{target_type: 'item', target_item_id: 2, title: 'Offer'}, 'item', 'Other cable'],
+    [{target_type: 'category', target_category_id: 4, target_category_name: 'Pipes'}, 'category', 'Skipper pipe'],
+  ]) {
+    const app = fixture();
+    await app.refresh();
+    app.promotions().props.onOpen(banner);
+    await app.refresh();
+    assert.ok(app.requests.some(path => new URLSearchParams(path.split('?')[1]).has(filter)));
+    assert.deepEqual(app.products(), [product]);
+    assert.equal(app.get('Find dealer branches for this product'), undefined);
+    app.get('All Business Types').props.onPress();
+    await app.refresh();
+    assert.ok(app.promotions());
+  }
+  const app = fixture();
+  await app.refresh();
+  app.promotions().props.onOpen({target_type: 'support_chat'});
+  assert.ok(app.supportOpened());
 });
 
 test('a recognized query updates the catalogue search and filters matching products', async () => {

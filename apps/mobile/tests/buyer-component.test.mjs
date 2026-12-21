@@ -84,7 +84,7 @@ function moduleWith(states, account = null, screen, scheme = 'light', flags = fe
     './src/india': indiaModule,
     './src/useResource': { useResource: () => ({ state: states[calls++], retry() {} }) },
     './src/session': { SessionProvider: props => props.children, useSession: () => ({ token: account ? 'isolated-token' : null, clearSession() {}, account, message: '' }) },
-    './src/AuthScreen': { default: ({done}) => { navigation.done = done; return null; } },
+    './src/AuthScreen': { default: ({done}) => { navigation.done = done; return React.createElement('div', {}, 'Sign-in form'); } },
     './src/CompanyScreen': { default: () => null },
     './src/DealerWorkspace': { default: () => null },
     './src/DealerOnboardingScreen': { default: () => null },
@@ -147,7 +147,8 @@ test('Dealer commercial rows and direct routes are hidden by default while Buyer
   const dealerAccount = render(dealer, 'account');
   assert.doesNotMatch(dealerAccount, /Incoming enquiries|Incoming orders/);
   assert.match(dealerAccount, /Catalog Items/);
-  assert.match(dealerAccount, /My bills \/ invoices/);
+  assert.match(dealerAccount, /Invoices/);
+  assert.doesNotMatch(dealerAccount, /Browse public catalogue|Dealer dashboard|Distributors|My bills \/ invoices/);
   assert.match(render(buyer, 'account'), /Enquiries and quotations/);
   assert.match(render(buyer, 'account'), /Orders and invoices/);
 
@@ -186,6 +187,14 @@ test('OTP completion routes Dealers to Catalog Items and retains the other roles
   for (const role of ['PERSONAL', 'COMPANY', 'STAFF']) {
     navigation.done({account_type: role});
     assert.deepEqual(navigation.route, {name: 'catalogue'});
+  }
+});
+
+test('signed-out users see only Sign in even if Browse was requested', () => {
+  for (const route of [undefined, 'catalogue', 'account']) {
+    const html = renderToStaticMarkup(React.createElement(moduleWith([], null, route).default));
+    assert.match(html, /Sign-in form/);
+    assert.doesNotMatch(html, /aria-label="(?:Browse|Back|My account)"|Dealer estimate tab/);
   }
 });
 

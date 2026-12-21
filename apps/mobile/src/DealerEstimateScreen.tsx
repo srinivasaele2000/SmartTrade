@@ -56,13 +56,12 @@ function documentLines(items: EstimateLine[], amounts: string[], rate: string) {
   }));
 }
 
-export default function DealerEstimateScreen({api, token, accountId, initialTab = 'Items', active = true, desktop = false, tabRequest, onWorkspaceChange, searchRequest, onSearchHandled, onOfflineFilesChanged, onOpenProduct, onOpenSupport}: {
+export default function DealerEstimateScreen({api, token, accountId, initialTab = 'Items', active = true, desktop = false, tabRequest, onWorkspaceChange, searchRequest, onSearchHandled, onOfflineFilesChanged, onOpenSupport}: {
   api: ApiClient; token: string; accountId: number; initialTab?: DealerTab; active?: boolean; desktop?: boolean;
   tabRequest?: {tab: DealerTab; add?: boolean};
   onWorkspaceChange?: (value: {tab: DealerTab; count: number}) => void;
   searchRequest?: {text: string}; onSearchHandled?: () => void;
   onOfflineFilesChanged?: () => void;
-  onOpenProduct?: (id: number) => void;
   onOpenSupport?: () => void;
 }) {
   const {width} = useWindowDimensions();
@@ -426,7 +425,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
   }
 
   return <View style={s.screen}>
-    {tab === 'Items' ? <DealerCatalogueBrowser screenScroll={estimateScroll} onOpenProduct={onOpenProduct} onOpenSupport={onOpenSupport} intro={<>{!desktop && <View style={itemStyles.shortcut}>
+    {tab === 'Items' ? <DealerCatalogueBrowser screenScroll={estimateScroll} onOpenSupport={onOpenSupport} intro={<>{!desktop && <View style={itemStyles.shortcut}>
       <Button variant="secondary" compact icon="plus" title="General Item" disabled={busy}
         onPress={() => {changeTab('General Items'); setAddingGeneral(true);}} />
     </View>}{error !== '' && <Text style={s.error} accessibilityRole="alert">{error}</Text>}</>} api={api} token={token} searchRequest={searchRequest} onSearchHandled={onSearchHandled} active={active} renderItems={(catalogueItems, layout) => {
@@ -445,8 +444,7 @@ export default function DealerEstimateScreen({api, token, accountId, initialTab 
           };
           const Card = layout === 'billing' ? ProductBillingRow : ProductGridCard;
           return <Card name={item.name} brand={item.brand_name} code={item.product_code} hsn={item.hsn_sac_code}
-            price={inr(item.price_per_unit)} apiBase={api.base} image={item.image_url} distributors={item.distributors}
-            onOpenDetails={onOpenProduct ? () => onOpenProduct(item.id) : undefined}>
+            price={inr(item.price_per_unit)} apiBase={api.base} image={item.image_url}>
             {line ? <View style={itemStyles.cardStepper}>
               <Button variant="tertiary" gridIconOnly icon="minus" title="Decrease quantity" disabled={busy || finalized}
                 accessibilityLabel={`Decrease quantity of ${item.name}`} onPress={() => step(-1)} />

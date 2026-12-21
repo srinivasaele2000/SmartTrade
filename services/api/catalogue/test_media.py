@@ -222,11 +222,15 @@ class ProductMediaTests(TestCase):
         older = add('P-2', starred_group, 3)
         newest = add('P-3', starred_group, 1)
         other = add('P-4', second_starred_group, 2)
-        add('P-5', plain_group, 0, moderation_state='HIDDEN')
-        add('P-6', None, 0)
+        hidden = add('P-5', plain_group, 0, moderation_state='HIDDEN')
+        uncurated = add('P-6', None, 0)
 
         route = '/api/v1/catalogue/items/'
         scope = {'scope': 'dealer_priced'}
+        for item, expected in ((plain, [plain.pk]), (hidden, []), (uncurated, [])):
+            response = self.public.get(route, scope | {'item': item.pk})
+            self.assertEqual([row['id'] for row in response.data['results']], expected)
+        self.assertEqual(self.public.get(route, scope | {'item': 'invalid'}).status_code, 400)
         brand = {'brand': self.brand.pk}
         groups = self.public.get(route, scope | brand | {'facets': 'sub_categories'}).data
         self.assertEqual(groups, {'count': 5, 'sub_categories': [

@@ -238,6 +238,9 @@ class CatalogueItems(PrivateDistributorResponse, APIView):
                 for group in counts if group['catalogue_business_type'] in DEALER_BUSINESS_TYPES
             ]})
         query = query.select_related('curated_sub_category').prefetch_related(None).prefetch_related('official_media')
+        if 'item' in request.query_params:
+            item = serializers.IntegerField(min_value=1, max_value=2**63 - 1).run_validation(request.query_params['item'])
+            query = query.filter(pk=item)
         for parameter, field in [('category', 'brand_category__category_id'), ('brand', 'brand_category__brand_id')]:
             value = request.query_params.get(parameter, '').strip()
             if parameter == 'category' and value.lower() == 'uncategorized':

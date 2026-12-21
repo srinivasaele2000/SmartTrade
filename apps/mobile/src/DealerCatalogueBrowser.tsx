@@ -17,7 +17,6 @@ import type {DealerBanner} from './DealerBannerCarousel';
 import {useResource} from './useResource';
 import {useScrollToTop, type ScreenScrollRef} from './useScrollToTop';
 import {JumpScrollView} from './JumpScrollView';
-import {DistributorLink} from './DistributorContact';
 import {font, cardElevation, trade, tradeType} from './trade-theme';
 
 type Choice = {id: string; name: string; categories?: Brand['categories']; distributors?: Brand['distributors']};
@@ -61,15 +60,15 @@ function ChoiceCard({api, token, kind, choice, businessType, onPress}: {
   </Pressable>;
 }
 
-export default function DealerCatalogueBrowser({api, token, renderItems, screenScroll, intro, active = true, searchRequest, onSearchHandled, onOpenProduct, onOpenSupport}: {
+export default function DealerCatalogueBrowser({api, token, renderItems, screenScroll, intro, active = true, searchRequest, onSearchHandled, onOpenSupport}: {
   api: ApiClient; token: string; renderItems: (items: CatalogueItem[], layout: 'billing' | 'grid') => ReactNode;
   screenScroll?: ScreenScrollRef;
   intro?: ReactNode;
   active?: boolean; searchRequest?: {text: string}; onSearchHandled?: () => void;
-  onOpenProduct?: (id: number) => void; onOpenSupport?: () => void;
+  onOpenSupport?: () => void;
 }) {
   const search = useDebouncedSearch();
-  const voice = useVoiceSearch(search.commit, active);
+  const voice = useVoiceSearch(query => {setPromotionItem(undefined); search.commit(query);}, active);
   const VoiceIcon = voice.listening ? MicrophoneActive : Microphone;
   const [businessType, setBusinessType] = useState<CatalogueBusinessType>();
   const business = businessTypes.find(type => type.id === businessType);
@@ -80,6 +79,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
   const [layout, setLayout] = useState<'grid' | 'billing'>('grid');
   const [brand, setBrand] = useState<Choice>();
   const [category, setCategory] = useState<Choice>();
+  const [promotionItem, setPromotionItem] = useState<{id: number; title: string}>();
   const [browseAll, setBrowseAll] = useState(false);
   const [root, setRoot] = useState<{kind: 'brand' | 'category'; choice: Choice}>();
   const [series, setSeries] = useState<string>();
@@ -94,12 +94,12 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
   const hasHierarchy = groups.length > 0;
   const showSubCategories = Boolean(root && hasHierarchy && !showProducts && !search.text.trim());
   const waitingForFacets = Boolean(root && facets.state.status !== 'ready');
-  const inResults = Boolean(browseAll || brand || category || search.text.trim());
+  const inResults = Boolean(browseAll || brand || category || promotionItem || search.text.trim());
   const marker = useRef('smarttrade-catalogue-' + Math.random().toString(36).slice(2));
   const historyTarget = useRef<number | null>(null);
   const reset = useCallback(() => {
     setBrand(undefined); setCategory(undefined); setBrowseAll(false); setRoot(undefined);
-    setSeries(undefined); setShowProducts(false); search.change('');
+    setSeries(undefined); setPromotionItem(undefined); setShowProducts(false); search.change('');
   }, [search.change]);
   function selectRoot(kind: 'brand' | 'category', choice: Choice) {
     setRoot({kind, choice});
@@ -108,7 +108,10 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
   }
   function openPromotion(banner: DealerBanner) {
     if (banner.target_type === 'support_chat') onOpenSupport?.();
-    if (banner.target_type === 'item' && banner.target_item_id) onOpenProduct?.(banner.target_item_id);
+    if (banner.target_type === 'item' && banner.target_item_id) {
+      reset(); setBusinessType(undefined);
+      setPromotionItem({id: banner.target_item_id, title: banner.title});
+    }
     if (banner.target_type === 'brand' && banner.target_brand_id) {
       reset(); setBusinessType(undefined);
       setBrand({id: String(banner.target_brand_id), name: banner.target_brand_name || 'Brand items'});
@@ -181,6 +184,7 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
     scope: 'dealer_priced', page_size: String(catalogueBatchSize), search: search.query, brand: brand?.id ?? '', category: category?.id ?? '',
   });
   if (series) params.set('sub_category', series);
+  if (promotionItem) params.set('item', String(promotionItem.id));
   if (businessType) params.set('business_type', businessType);
   const itemQuery = params.toString();
   const showGrid = inResults && (!waitingForFacets || Boolean(search.text.trim())) && !showSubCategories;
@@ -204,12 +208,13 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
   const scopedCategories = categoryPage && 'businessType' in categoryPage && categoryPage.businessType === businessType ? categoryPage : undefined;
   const brandChoices = scopedBrands?.results ?? [];
   const categoryChoices = brand?.categories ?? scopedCategories?.results.filter(value => value.active) ?? [];
-  const heading = [brand?.name, category?.name, groups.find(group => group.id === series)?.name].filter(Boolean).join(' · ') || (search.text.trim() ? 'Search results' : 'All catalog items');
+  const heading = promotionItem ? promotionItem.title || 'Promoted product'
+    : [brand?.name, category?.name, groups.find(group => group.id === series)?.name].filter(Boolean).join(' · ') || (search.text.trim() ? 'Search results' : 'All catalog items');
 
   return <View style={styles.viewport}>
     <View style={styles.searchHeader}><View style={styles.search}><Search size={18} color={trade.accent} />
       <TextInput placeholderTextColor={trade.secondary} accessibilityLabel="Search catalogue items" placeholder={series ? 'Search this sub-category' : brand ? 'Search this brand by name, code or HSN' : category ? 'Search this category' : 'Search all items by name, code, HSN or brand'}
-        style={styles.input} value={search.text} onChangeText={search.change}
+        style={styles.input} value={search.text} onChangeText={value => {setPromotionItem(undefined); search.change(value);}}
         autoCorrect={false} returnKeyType="search" onSubmitEditing={search.submit} />
       {voice.available && <Pressable accessibilityRole="button"
         accessibilityLabel={voice.listening ? 'Stop voice search' : 'Start voice search'}
@@ -229,7 +234,6 @@ export default function DealerCatalogueBrowser({api, token, renderItems, screenS
       <Button variant="tertiary" icon="back" title={resultDepth === 2 ? `Back to ${root?.choice.name} Sub-Categories` : business ? 'Back to Brands & Categories' : 'All Business Types'} onPress={back} />
       <Text style={tradeType.meta}>{['Catalog', business?.name, root?.choice.name, series && groups.find(group => group.id === series)?.name].filter(Boolean).join(' › ')}</Text>
       <Text accessibilityRole="header" style={tradeType.title}>{heading}</Text>
-      {!!brand?.distributors?.length && <DistributorLink contacts={brand.distributors} />}
       {showGrid && !search.pending && products.state.status === 'ready' && <Text style={tradeType.meta} accessibilityLiveRegion="polite">
         {products.state.data.count} matching items
       </Text>}

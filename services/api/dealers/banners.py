@@ -125,12 +125,11 @@ class DealerBanners(PrivateBannerView):
         if pk is not None:
             return self.image(get_object_or_404(current(now), pk=pk))
         rows = list(current(now))
-        products = visible_catalogue(request)
+        products = visible_catalogue(request).filter(catalogue_price__isnull=False)
         available = {}
         for kind, field in (('brand', 'brand_category__brand_id'), ('category', 'brand_category__category_id'), ('item', 'pk')):
             ids = {getattr(row, f'target_{kind}_id') for row in rows if row.target_type == kind}
-            eligible = products if kind == 'item' else products.filter(catalogue_price__isnull=False)
-            available[kind] = set(eligible.filter(**{f'{field}__in': ids}).values_list(field, flat=True).distinct())
+            available[kind] = set(products.filter(**{f'{field}__in': ids}).values_list(field, flat=True).distinct())
         return Response({'banners': [output(row, 'dealer', now, available) for row in rows]})
 
 

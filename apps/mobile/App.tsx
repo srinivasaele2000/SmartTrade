@@ -1,5 +1,4 @@
 import {JumpScrollView} from './src/JumpScrollView';
-import DealerDistributorsScreen from './src/DealerDistributorsScreen';
 import {DistributorLink} from './src/DistributorContact';
 import DealerCalculatorScreen from './src/DealerCalculatorScreen';
 import {useScrollToTop} from './src/useScrollToTop';
@@ -29,7 +28,6 @@ import { inventoryLabel, matchLabel, variantListings, type Resource } from './sr
 import { SessionProvider, useSession } from './src/session';
 import AuthScreen from './src/AuthScreen';
 import CompanyScreen from './src/CompanyScreen';
-import DealerWorkspace from './src/DealerWorkspace';
 import {PersonalProfile} from './src/Onboarding';
 import {RoleIdentity} from './src/RoleIdentity';
 import {CatalogueImage, CataloguePdf} from './src/CatalogueMedia';
@@ -61,7 +59,7 @@ const demoPersonas = configuredDemoPersonas(api.base, process.env.EXPO_PUBLIC_EN
   JOB_SEEKER: process.env.EXPO_PUBLIC_DEMO_JOB_SEEKER_MOBILE,
   EMPLOYER: process.env.EXPO_PUBLIC_DEMO_EMPLOYER_MOBILE,
 });
-type Screen = {name: 'distributors'} | {name: 'calculator'} | {name: 'dealer-catalogues'} | {name: 'support'} | {name: 'nearby'; item?: number; brand?: string; category?: string; search?: string} | {name: 'dealer-estimate'; bills?: boolean; general?: boolean} | {name: 'workforce-profile'} | {name: 'dealer-onboarding'} | {name: 'offline-documents'} | { name: 'personal-profile' } | { name: 'orders'; fromDealerDashboard?: boolean } | { name: 'enquiries' } | { name: 'dealer-workspace' } | { name: 'company' } | { name: 'auth' } | { name: 'account' } | { name: 'catalogue' } | { name: 'detail'; id: number } | { name: 'dealers'; product: Product; variant: number | null };
+type Screen = {name: 'calculator'} | {name: 'dealer-catalogues'} | {name: 'support'} | {name: 'nearby'; item?: number; brand?: string; category?: string; search?: string} | {name: 'dealer-estimate'; bills?: boolean; general?: boolean} | {name: 'workforce-profile'} | {name: 'dealer-onboarding'} | {name: 'offline-documents'} | { name: 'personal-profile' } | { name: 'orders' } | { name: 'enquiries' } | { name: 'company' } | { name: 'auth' } | { name: 'account' } | { name: 'catalogue' } | { name: 'detail'; id: number } | { name: 'dealers'; product: Product; variant: number | null };
 
 
 function Field({ label, value, onChange, postalPin = false }: { label: string; value: string; onChange: (value: string) => void; postalPin?: boolean }) {
@@ -343,10 +341,9 @@ const browseHome = {name: 'catalogue'} as const;
 
 const screenTitles: Record<Exclude<Screen['name'], 'nearby'>, string> = {
   support: 'Messages',
-  distributors: 'Distributors',
   catalogue: 'SmartTrade', detail: 'Product', dealers: 'Dealer discovery', auth: 'Sign in',
   'dealer-catalogues': 'Catalogues',
-  account: 'My account', 'dealer-estimate': 'Catalog Items', 'dealer-workspace': 'Dealer dashboard',
+  account: 'My account', 'dealer-estimate': 'Catalog Items',
   'dealer-onboarding': 'Dealer onboarding', company: 'Company', enquiries: 'Enquiries', orders: 'Orders',
   calculator: 'Calculator',
   'offline-documents': 'Offline documents', 'personal-profile': 'Personal profile', 'workforce-profile': 'My profile',
@@ -413,8 +410,10 @@ function Journey({startAtCatalogues}: {startAtCatalogues: boolean}) {
   const home = dealer ? dealerHome : browseHome;
   const showCommercialModules = session.account?.account_type === 'PERSONAL' ||
     (dealer && SHOW_DEALER_INCOMING_COMMERCIAL_MODULES);
-  const [requestedScreen, setScreen] = useState<Screen>(session.requiresSignIn ? {name: 'auth'} : startAtCatalogues ? {name: 'dealer-onboarding'} : home);
-  const screen: Screen = dealer && !showCommercialModules &&
+  const [requestedScreen, setScreen] = useState<Screen>(!session.account || !session.token || session.requiresSignIn ? {name: 'auth'} : startAtCatalogues ? {name: 'dealer-onboarding'} : home);
+  const screen: Screen = !session.account || !session.token || session.requiresSignIn ? {name: 'auth'}
+    : dealer && ['catalogue', 'detail', 'nearby', 'dealers'].includes(requestedScreen.name) ? dealerHome
+    : dealer && !showCommercialModules &&
     (requestedScreen.name === 'enquiries' || requestedScreen.name === 'orders')
     ? {name: 'account'} : requestedScreen;
   const routeId = screen.name === 'detail' ? screen.id : screen.name === 'dealers'
@@ -491,10 +490,9 @@ function Journey({startAtCatalogues}: {startAtCatalogues: boolean}) {
       return;
     }
     setScreen(current => {
-    if (current.name === 'support' || current.name === 'distributors') return {name: 'account'};
+    if (current.name === 'support') return home;
     if (current.name === 'nearby' && current.item) return {name: 'detail', id: current.item};
     if (current.name === 'dealers') return { name: 'detail', id: current.product.id };
-    if (current.name === 'orders' && current.fromDealerDashboard) return {name: 'dealer-workspace'};
     if (current.name === 'personal-profile' || current.name === 'offline-documents' || current.name === 'dealer-onboarding' || current.name === 'workforce-profile' || current.name === 'dealer-estimate') return {name: 'account'};
     return home;
     });
@@ -503,19 +501,18 @@ function Journey({startAtCatalogues}: {startAtCatalogues: boolean}) {
   useEffect(() => {
     if (Platform.OS === 'web') return;
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (atHomeRoot) return false;
+      if (atHomeRoot || screen.name === 'auth') return false;
       back();
       return true;
     });
     return () => listener.remove();
-  }, [atHomeRoot, back]);
+  }, [atHomeRoot, back, screen.name]);
   const dealerTabs = (wide: boolean) => <>
     <Button chrome alignStart={wide} vertical={!wide} variant="navigation" icon="grid" title="Catalog Items" displayTitle={wide ? undefined : 'Catalog'} selected={atHome && workspace.tab === 'Items'} onPress={() => openTab('Items')} />
     {wide && <Button chrome alignStart variant="navigation" icon="layers" title="General Items" selected={atHome && workspace.tab === 'General Items'} onPress={() => openTab('General Items')} />}
     <Button chrome alignStart={wide} vertical={!wide} variant="navigation" icon="estimate" title="Estimate" badge={workspace.count || undefined} selected={atHome && workspace.tab === 'Estimate'} onPress={() => openTab('Estimate')} />
     <Button chrome alignStart={wide} vertical={!wide} variant="navigation" icon="calculator" title="Calculator" selected={screen.name === 'calculator'} onPress={() => setScreen({name: 'calculator'})} />
     <Button chrome alignStart={wide} vertical={!wide} variant="navigation" icon="receipt" title={wide && showCommercialModules ? 'Invoices & Orders' : 'Invoices'} selected={(atHome && workspace.tab === 'Bills') || screen.name === 'orders'} onPress={() => openTab('Bills')} />
-    {wide && <Button chrome alignStart variant="navigation" icon="account" title="Distributors" selected={screen.name === 'distributors'} onPress={() => setScreen({name: 'distributors'})} />}
     {wide && <Button chrome alignStart variant="navigation" icon="catalogues" title="Catalogues" selected={screen.name === 'dealer-catalogues'} onPress={() => setScreen({name: 'dealer-catalogues'})} />}
     {wide && <Button chrome alignStart variant="navigation" icon="offline-docs" title="Offline Docs" badge={savedCount} selected={screen.name === 'offline-documents'} onPress={openOfflineDocs} />}
     {wide && <Button chrome alignStart variant="navigation" icon="messages" title="Messages" badge={supportUnread || undefined} selected={screen.name === 'support'} onPress={() => setScreen({name: 'support'})} />}
@@ -532,31 +529,27 @@ function Journey({startAtCatalogues}: {startAtCatalogues: boolean}) {
     <KeyboardAvoidingView style={s.safe} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <View style={[s.topbar, dealer && !desktop && s.mobileChrome, desktop && s.utility]}>
       <View style={s.brandRow}>
-        {!atHomeRoot && <Button chrome={!desktop} variant="tertiary" compact gridIconOnly icon="back" title="Back" onPress={back} />}
+        {screen.name !== 'auth' && !atHomeRoot && <Button chrome={!desktop} variant="tertiary" compact gridIconOnly icon="back" title="Back" onPress={back} />}
         {!desktop && <View style={s.brandMark}><BrandMark size={20} color={trade.onChrome} /></View>}
         <Text accessibilityRole="header" style={[s.logo, desktop && s.utilityTitle]}>{screen.name === 'nearby' ? 'Nearby dealers' : atHome && dealer && workspace.tab !== 'Items' ? (workspace.tab === 'Bills' ? 'Invoices' : workspace.tab) : screenTitles[screen.name]}</Text>
       </View>
-      {desktop && <><View style={s.utilitySearch}>
+      {desktop && !(atHome && workspace.tab === 'Items') && <View style={s.utilitySearch}>
         <TextInput accessibilityLabel="Search all items by name, code, HSN or brand" placeholder="Search all items by name, code, HSN or brand" placeholderTextColor={trade.secondary} style={s.utilityInput} value={globalSearch} onChangeText={setGlobalSearch} onSubmitEditing={searchCatalogue} returnKeyType="search" />
         <Button variant="tertiary" compact gridIconOnly icon="search" title="Search all items" onPress={searchCatalogue} />
-      </View>
-      <Button compact variant="secondary" icon="estimate" title="View Estimate" onPress={() => openTab('Estimate')} />
-      <Button compact variant="secondary" icon="plus" title="General Item" onPress={() => openTab('General Items', true)} /></>}
+      </View>}
       <RoleIdentity account={session.account} />
       {!desktop && dealer && <Button chrome variant="secondary" compact icon="messages" gridIconOnly badge={supportUnread || undefined} title={supportUnread ? `Messages (${supportUnread})` : 'Messages'} onPress={() => setScreen({name: 'support'})} />}
-  </View>{switchNotice !== '' && <View style={s.switchNotice}><Text accessibilityLiveRegion="polite" style={s.label}>{switchNotice}</Text></View>}{session.message !== '' && <View style={s.banner}><Text accessibilityLiveRegion="polite" style={s.body}>{session.message}</Text>{dealer && session.offline && <Button variant="secondary" icon="offline-docs" title="Open Offline Docs" onPress={openOfflineDocs} />}</View>}<View style={screen.name === 'catalogue' ? s.safe : s.hidden} accessibilityElementsHidden={screen.name !== 'catalogue'} importantForAccessibility={screen.name === 'catalogue' ? 'auto' : 'no-hide-descendants'}><CatalogueScreen key={session.account?.id ?? 'guest'} active={screen.name === 'catalogue'} openSupport={() => setScreen({name: 'support'})} open={id => setScreen({ name: 'detail', id })} nearby={!session.account || session.account.account_type === 'PERSONAL' ? filters => setScreen({name: 'nearby', ...filters}) : undefined} /></View>{screen.name === 'nearby' && <NearbyDealersScreen api={api} token={session.token} location={location} item={screen.item} brand={screen.brand} category={screen.category} initialSearch={screen.search} browse={id => setScreen({name: 'detail', id})} signIn={signIn} enquire={session.account?.account_type === 'PERSONAL' ? addToEnquiry : undefined} />}{screen.name === 'detail' && <ProductScreen key={screen.id} id={screen.id} nearby={!session.account || session.account.account_type === 'PERSONAL' ? () => setScreen({name: 'nearby', item: screen.id}) : undefined} findDealers={(product, variant) => setScreen({ name: 'dealers', product, variant })} />}{screen.name === 'dealers' && <DealerScreen key={`${screen.product.id}:${screen.variant ?? ""}`} product={screen.product} variant={screen.variant} signIn={signIn} addToEnquiry={addToEnquiry} openProduct={id => setScreen({name: 'detail', id})} />}{screen.name === 'auth' && <AuthScreen api={api} done={(profile) => setScreen(isWorkforce(profile.account_type) ? {name: 'workforce-profile'} : profile.account_type === 'BUSINESS' ? dealerHome : returnScreen)} />}{screen.name === 'account' && <ScrollView contentContainerStyle={s.content}>{session.account ? <RoleIdentity account={session.account} heading /> : <Text style={s.title}>Signed out</Text>}<View style={s.accountMenu}>{session.account?.account_type === 'BUSINESS' && session.token && <DealerAccountSummary key={session.account.id} token={session.token} />}<Text style={s.muted}>Account status: {session.account?.access_state ?? 'No session'}</Text><Text style={s.muted}>Mobile number: {session.account?.mobile_e164 || (session.account?.mobile_verified ? 'Verified' : 'Unverified')}</Text>{session.account ? <>{session.account.account_type === 'PERSONAL' && <MenuRow title="Personal profile" onPress={() => setScreen({ name: 'personal-profile' })} />}<ActionCompany open={() => setScreen({ name: 'company' })} />{isWorkforce(session.account.account_type) && <MenuRow title="My profile" onPress={() => setScreen({name: 'workforce-profile'})} />}{session.account.account_type === 'BUSINESS' && <MenuRow title={supportUnread ? `Messages (${supportUnread})` : 'Messages / Admin Support'} onPress={() => setScreen({name: 'support'})} />}{session.account.account_type === 'BUSINESS' && <MenuRow title="Dealer dashboard" onPress={() => setScreen({ name: 'dealer-workspace' })} />}{session.account.account_type === 'BUSINESS' && <MenuRow title="Dealer onboarding & catalogues" onPress={() => setScreen({name: 'dealer-onboarding'})} />}{session.account.account_type === 'BUSINESS' && <><MenuRow title={screenTitles['dealer-estimate']} onPress={() => openTab('Items')} /><MenuRow title="Browse public catalogue" onPress={() => setScreen({name: 'catalogue'})} /><MenuRow title="General Items" onPress={() => openTab('General Items')} /><MenuRow title="My bills / invoices" onPress={() => openTab('Bills')} /></>}{showCommercialModules && <MenuRow title={dealer ? 'Incoming enquiries' : 'Enquiries and quotations'} onPress={() => setScreen({ name: 'enquiries' })} />}{showCommercialModules && <MenuRow title={dealer ? 'Incoming orders' : 'Orders and invoices'} onPress={() => setScreen({ name: 'orders' })} />}{dealer ? <>
+  </View>{switchNotice !== '' && <View style={s.switchNotice}><Text accessibilityLiveRegion="polite" style={s.label}>{switchNotice}</Text></View>}{session.message !== '' && <View style={s.banner}><Text accessibilityLiveRegion="polite" style={s.body}>{session.message}</Text>{dealer && session.offline && <Button variant="secondary" icon="offline-docs" title="Open Offline Docs" onPress={openOfflineDocs} />}</View>}{session.account && session.token && !dealer && screen.name !== 'auth' && <View style={screen.name === 'catalogue' ? s.safe : s.hidden} accessibilityElementsHidden={screen.name !== 'catalogue'} importantForAccessibility={screen.name === 'catalogue' ? 'auto' : 'no-hide-descendants'}><CatalogueScreen key={session.account?.id ?? 'guest'} active={screen.name === 'catalogue'} openSupport={() => setScreen({name: 'support'})} open={id => setScreen({ name: 'detail', id })} nearby={!session.account || session.account.account_type === 'PERSONAL' ? filters => setScreen({name: 'nearby', ...filters}) : undefined} /></View>}{screen.name === 'nearby' && <NearbyDealersScreen api={api} token={session.token} location={location} item={screen.item} brand={screen.brand} category={screen.category} initialSearch={screen.search} browse={id => setScreen({name: 'detail', id})} signIn={signIn} enquire={session.account?.account_type === 'PERSONAL' ? addToEnquiry : undefined} />}{screen.name === 'detail' && <ProductScreen key={screen.id} id={screen.id} nearby={!session.account || session.account.account_type === 'PERSONAL' ? () => setScreen({name: 'nearby', item: screen.id}) : undefined} findDealers={(product, variant) => setScreen({ name: 'dealers', product, variant })} />}{screen.name === 'dealers' && <DealerScreen key={`${screen.product.id}:${screen.variant ?? ""}`} product={screen.product} variant={screen.variant} signIn={signIn} addToEnquiry={addToEnquiry} openProduct={id => setScreen({name: 'detail', id})} />}{screen.name === 'auth' && <AuthScreen api={api} done={(profile) => setScreen(isWorkforce(profile.account_type) ? {name: 'workforce-profile'} : profile.account_type === 'BUSINESS' ? dealerHome : returnScreen)} />}{screen.name === 'account' && <ScrollView contentContainerStyle={s.content}>{session.account ? <RoleIdentity account={session.account} heading /> : <Text style={s.title}>Signed out</Text>}<View style={s.accountMenu}>{session.account?.account_type === 'BUSINESS' && session.token && <DealerAccountSummary key={session.account.id} token={session.token} />}<Text style={s.muted}>Account status: {session.account?.access_state ?? 'No session'}</Text><Text style={s.muted}>Mobile number: {session.account?.mobile_e164 || (session.account?.mobile_verified ? 'Verified' : 'Unverified')}</Text>{session.account ? <>{session.account.account_type === 'PERSONAL' && <MenuRow title="Personal profile" onPress={() => setScreen({ name: 'personal-profile' })} />}<ActionCompany open={() => setScreen({ name: 'company' })} />{isWorkforce(session.account.account_type) && <MenuRow title="My profile" onPress={() => setScreen({name: 'workforce-profile'})} />}{session.account.account_type === 'BUSINESS' && <MenuRow title={supportUnread ? `Messages (${supportUnread})` : 'Messages / Admin Support'} onPress={() => setScreen({name: 'support'})} />}{session.account.account_type === 'BUSINESS' && <MenuRow title="Dealer onboarding" onPress={() => setScreen({name: 'dealer-onboarding'})} />}{session.account.account_type === 'BUSINESS' && <>{!desktop && <MenuRow title="General Items" onPress={() => openTab('General Items')} />}</>}{showCommercialModules && <MenuRow title={dealer ? 'Incoming enquiries' : 'Enquiries and quotations'} onPress={() => setScreen({ name: 'enquiries' })} />}{showCommercialModules && <MenuRow title={dealer ? 'Incoming orders' : 'Orders and invoices'} onPress={() => setScreen({ name: 'orders' })} />}{dealer ? <>
     <Button variant="secondary" icon="catalogues" title="Catalogues" onPress={() => setScreen({name: 'dealer-catalogues'})} />
-    <Button variant="secondary" icon="account" title="Distributors" onPress={() => setScreen({name: 'distributors'})} />
     <Button variant="secondary" icon="offline-docs" title="Offline Docs" badge={savedCount} onPress={openOfflineDocs} />
   </> : <MenuRow title="Offline Documents" onPress={openOfflineDocs} />}<DemoRoleSwitcher api={api} configured={demoPersonas} onSwitch={onDemoSwitch} /><MenuRow destructive title="Sign out" onPress={signOut} /></> : <Button variant="primary" icon="check" title="Sign in to your account" onPress={signIn} />}</View></ScrollView>}{screen.name === 'support' && session.account?.account_type === 'BUSINESS' && session.account.dealer_contacts_complete && session.token && <SupportChat key={session.account.id} api={api} token={session.token} />}{screen.name === 'calculator' && dealer && <DealerCalculatorScreen />}{screen.name === 'offline-documents' && session.account && <OfflineDocumentsScreen key={session.account.id} accountId={session.account.id} onFilesChanged={refreshOfflineIndex} />}
-  {screen.name === 'distributors' && dealer && session.token && <DealerDistributorsScreen api={api} token={session.token} />}
   {screen.name === 'dealer-catalogues' && dealerId !== undefined && session.token && <DealerVaultScreen api={api} token={session.token} accountId={dealerId} files={savedFiles} onFilesChanged={refreshOfflineIndex} onOfflineDocs={openOfflineDocs} />}{screen.name === 'personal-profile' && <PersonalProfile key={session.account?.id} api={api} />}{screen.name === 'company' && <CompanyScreen api={api} />}{screen.name !== 'auth' && session.account?.account_type === 'BUSINESS' && session.token && <View style={atHome ? s.safe : s.hidden} accessibilityElementsHidden={!atHome} importantForAccessibility={atHome ? 'auto' : 'no-hide-descendants'}>
-    <DealerEstimateScreen key={session.account.id} api={api} token={session.token} accountId={session.account.id} initialTab="Items" active={atHome} tabRequest={tabRequest} onWorkspaceChange={setWorkspace} desktop={desktop} searchRequest={searchRequest} onSearchHandled={clearSearchRequest} onOfflineFilesChanged={refreshOfflineIndex} onOpenProduct={id => setScreen({name: 'detail', id})} onOpenSupport={() => setScreen({name: 'support'})} />
-  </View>}{screen.name === 'workforce-profile' && session.account && isWorkforce(session.account.account_type) && session.token && <WorkforceProfileScreen key={session.account.id} api={api} token={session.token} role={session.account.account_type} />}{screen.name === 'dealer-onboarding' && session.account?.account_type === 'BUSINESS' && <DealerOnboardingScreen key={session.account.id} api={api} token={session.token} />}{screen.name === 'dealer-workspace' && <DealerWorkspace api={api} onOpenOrders={() => setScreen({name: 'orders', fromDealerDashboard: true})} />}{screen.name === 'enquiries' && <EnquiryWorkspace api={api} draft={draft} setDraft={setDraft} />}{screen.name === 'orders' && <OrderWorkspace api={api} />}{screen.name !== 'auth' && !desktop && <View style={[s.bottomTabs, {paddingBottom: bottom}]}>{dealer ? dealerTabs(false) : <>
-    <View style={s.tabCell}><Button variant="navigation" chrome icon={dealer ? "grid" : "browse"} title={dealer ? screenTitles['dealer-estimate'] : 'Browse'} selected={atHome}
+    <DealerEstimateScreen key={session.account.id} api={api} token={session.token} accountId={session.account.id} initialTab="Items" active={atHome} tabRequest={tabRequest} onWorkspaceChange={setWorkspace} desktop={desktop} searchRequest={searchRequest} onSearchHandled={clearSearchRequest} onOfflineFilesChanged={refreshOfflineIndex} onOpenSupport={() => setScreen({name: 'support'})} />
+  </View>}{screen.name === 'workforce-profile' && session.account && isWorkforce(session.account.account_type) && session.token && <WorkforceProfileScreen key={session.account.id} api={api} token={session.token} role={session.account.account_type} />}{screen.name === 'dealer-onboarding' && session.account?.account_type === 'BUSINESS' && <DealerOnboardingScreen key={session.account.id} api={api} token={session.token} />}{screen.name === 'enquiries' && <EnquiryWorkspace api={api} draft={draft} setDraft={setDraft} />}{screen.name === 'orders' && <OrderWorkspace api={api} />}{screen.name !== 'auth' && !desktop && <View style={[s.bottomTabs, {paddingBottom: bottom}]}>{dealer ? dealerTabs(false) : <>
+    <View style={s.tabCell}><Button variant="navigation" chrome icon="browse" title="Browse" selected={atHome}
       onPress={() => { if (!atHome) setScreen(home); }} /></View>
-    <View style={s.tabCell}><Button variant="navigation" chrome icon="account" title={session.account ? 'My account' : 'Sign in'}
-      selected={screen.name === 'account'} onPress={() => session.account ? setScreen({name: 'account'}) : signIn()} /></View>
+    <View style={s.tabCell}><Button variant="navigation" chrome icon="account" title="My account"
+      selected={screen.name === 'account'} onPress={() => setScreen({name: 'account'})} /></View>
   </>}</View>}</KeyboardAvoidingView></View></SafeAreaView>;
 }
 export default function App() { useAppFonts(); return <SafeAreaProvider initialMetrics={initialWindowMetrics}><StatusBar barStyle="light-content" /><SessionProvider api={api}><AppRoutes /></SessionProvider></SafeAreaProvider>; }
