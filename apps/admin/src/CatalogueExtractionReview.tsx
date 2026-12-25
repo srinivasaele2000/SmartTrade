@@ -192,7 +192,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
   const path = '/admin/catalogues/' + documentKey + '/';
   const [rows, setRows] = useState<Row[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
-  const [busy, setBusy] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [photoRequests, setPhotoRequests] = useState<Record<number, {busy: boolean; error?: string}>>({});
   const [attempt, retry] = useState(0);
@@ -222,11 +222,13 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
   const [bulkCategory, setBulkCategory] = useState('');
   const [bulkScope, setBulkScope] = useState<'selected' | 'all'>('selected');
   const [bulkNotice, setBulkNotice] = useState('');
+  const [loadingReview, setLoadingReview] = useState(!loaded);
+  const busy = saving || loadingReview;
   const chosenBrand = availableBrands.find(brand => String(brand.id) === brandChoice);
 
   async function provisionBrand() {
     if (busy || !newBrandName.trim()) return;
-    setBusy(true);
+    setSaving(true);
     setBrandFeedback('');
     try {
       const {brand} = await requestApi<{brand: ReviewBrand}>(baseUrl, '/catalogue/brands/provision/', token, {
@@ -241,7 +243,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
     } catch (failure) {
       setBrandFeedback(failure instanceof Error ? failure.message : 'Could not create the brand.');
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
 
@@ -296,19 +298,19 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
   }, [path]);
   useEffect(() => {
     let active = true;
-    setBusy(true);
+    setLoadingReview(true);
     setError('');
     setLoaded(false);
     void requestExtraction(baseUrl, path + 'extract/', token)
       .then(result => {
         if (!active) return;
-        applyReview(result, false);
+        applyReview(result, true);
         setLoaded(true);
       })
       .catch(failure => {
         if (active) setError(failure instanceof Error ? failure.message.split(/ pages: Page \d+:/i)[0] : 'Could not read the selected pages. Try again.');
       })
-      .finally(() => {if (active) setBusy(false);});
+      .finally(() => {if (active) setLoadingReview(false);});
     return () => {active = false;};
   }, [attempt, baseUrl, path, token]);
 
@@ -327,7 +329,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
       const payload = extractionPayload(range, append);
       const run = {cancelled: false};
       extraction.current = run;
-      setBusy(true);
+      setSaving(true);
       setExtracting(payload.start_page !== undefined && payload.end_page !== undefined &&
         payload.end_page - payload.start_page >= CHUNK_PAGES);
       setCancelPending(false);
@@ -393,7 +395,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
       extraction.current = null;
       setExtracting(false);
       setCancelPending(false);
-      setBusy(false);
+      setSaving(false);
     }
   }
 
@@ -466,10 +468,9 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
     setBulkNotice(`Applied ${category.category__name} to ${ids.size} ${ids.size === 1 ? 'draft' : 'drafts'}.`);
   }
   function update(id: number, fields: RowEdits & {approved?: boolean}) {
-    const {approved, image_url, ...edits} = fields;
+    const {approved, ...edits} = fields;
     setRows(current => current.map(row => row.id === id ? {
       ...row, ...edits, approved: approved ?? row.approved,
-      image_url: image_url === undefined ? row.image_url : image_url,
       edits: {...row.edits, ...edits},
     } : row));
     setRowErrors(current => {
@@ -481,6 +482,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
   }
 
   async function changePhoto(id: number, file: File | null) {
+    if (saving || photoRequests[id]?.busy) return;
     setPhotoRequests(current => ({...current, [id]: {busy: true}}));
     try {
       const body = file ? new FormData() : undefined;
@@ -502,7 +504,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
     if (publishing.current || publishDisabled) return;
     publishing.current = true;
     setRowErrors({});
-    setBusy(true);
+    setSaving(true);
     setError('');
     setPublishFeedback({kind: 'pending', message: `Publishing ${approvedCount} catalogue items…`});
     const controller = new AbortController();
@@ -557,7 +559,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
     } finally {
       clearTimeout(timer);
       publishing.current = false;
-      setBusy(false);
+      setSaving(false);
     }
   }
 
@@ -602,7 +604,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
       }}>Stop after these pages</button>}
     </form>
     {pending.length > 0 && !append && <p>Extracting this batch will replace all pending drafts for this catalogue.</p>}
-    {busy && publishFeedback?.kind !== 'pending' && !batchStatus && <p role="status">{loaded ? 'Processing catalogue items…' : 'Loading existing drafts…'}</p>}
+    {busy && publishFeedback?.kind !== 'pending' && !batchStatus && <p role="status">{loadingReview ? 'Loading existing drafts…' : 'Processing catalogue items…'}</p>}
     {cancelPending && <p role="status">Finishing the current request. Completed drafts will be kept.</p>}
     {error && <p role="alert">{error}</p>}
     {publishBanner('Publish status at top')}
@@ -690,7 +692,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
             ref={input => {if (input) input.indeterminate = partiallySelected;}} onChange={toggleAll} />
         </th>{['Page', 'Image', 'Name', 'Item code', 'HSN / SAC', 'Unit price (₹)', 'Priority', 'Category'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
         <tbody>{rows.map(row => {
-          const editable = row.status === 'DRAFT' && !busy;
+          const editable = row.status === 'DRAFT' && !saving;
           const photo = photoRequests[row.id];
           const imagePath = path + 'drafts/' + row.id + '/image/';
           const previewPath = row.image_url ? imagePath + new URL(row.image_url, window.location.origin).search : '';

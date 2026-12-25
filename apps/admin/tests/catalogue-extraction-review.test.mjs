@@ -23,7 +23,7 @@ function review(categories = [{id: 7, category__name: 'Switches', brand__company
     {id: 3, product_code: 'missing', association: '', status: 'DRAFT'},
     {id: 4, product_code: 'invalid', association: '99', status: 'DRAFT'},
     {id: 5, product_code: 'reviewed', association: '7', status: 'APPROVED'},
-  ]).map(row => ({name: 'Fixture product', price_per_unit: '10.00', ...row, approved: false, image_url: null}));
+  ]).map(row => ({name: 'Fixture product', price_per_unit: '10.00', image_url: null, ...row, approved: false}));
   const state = [rows, categories, false, '', {}, 0, options.range ?? '1', false, true];
   if (options.summary) state[16] = options.summary;
   if (options.existingCodes) state[17] = options.existingCodes;
@@ -48,7 +48,9 @@ function review(categories = [{id: 7, category__name: 'Switches', brand__company
     './priorityRank': priorityRank,
   };
   const module = {exports: {}};
-  new Function('require', 'module', 'exports', compiled)(name => imports[name], module, module.exports);
+  new Function('require', 'module', 'exports', 'window', compiled)(
+    name => imports[name], module, module.exports, {location: {origin: 'https://admin.example.test'}},
+  );
   const get = label => {
     effects.length = 0;
     hook = 0;
@@ -64,7 +66,8 @@ function review(categories = [{id: 7, category__name: 'Switches', brand__company
     }
     return find(tree);
   };
-  return Object.assign(get, {runLastEffect: () => effects.at(-1)(), payload: module.exports.extractionPayload});
+  return Object.assign(get, {runLastEffect: () => effects.at(-1)(), reloadReview: () => effects[2](),
+    payload: module.exports.extractionPayload});
 }
 
 test('page range requires input and parses single pages and inclusive ranges', () => {
@@ -345,6 +348,36 @@ test('extraction priority auto-stars a valid row, blocks invalid ranks and submi
   assert.equal(calls[0].is_starred, true);
   assert.equal(calls[1].priority, null);
   assert.equal(calls[1].is_starred, undefined);
+});
+
+test('unselected brochure draft fields and image controls stay usable during a review reload', async () => {
+  const draft = {id: 11, name: 'Pedestal fan', product_code: 'PF-450', hsn_sac_code: '', price_per_unit: null,
+    status: 'DRAFT', association: '7', image_url: '/api/v1/drafts/11/image/'};
+  let finishReview, finishPhoto;
+  const get = review(undefined, async (_base, _path, _token, options) => new Promise(resolve => {
+    if (options.method === 'GET') finishReview = resolve;
+    if (options.method === 'DELETE') finishPhoto = resolve;
+  }), [draft]);
+  get('Name for row 11');
+  get.reloadReview();
+  assert.equal(get('Approve PF-450').checked, false);
+  for (const field of ['Name', 'Code', 'HSN', 'Price', 'Priority', 'Category']) {
+    assert.equal(get(`${field} for row 11`).disabled, false, field);
+  }
+  assert.equal(get('Change photo for PF-450').disabled, undefined);
+  assert.equal(get('Remove photo for PF-450').disabled, undefined);
+  assert.equal(get('Price for row 11').value, '');
+  get('Price for row 11').onChange({target: {value: '1250'}});
+  get('Remove photo for PF-450').onClick();
+  assert.equal(get('Remove photo for PF-450').disabled, true);
+  assert.equal(get('Price for row 11').disabled, false);
+  finishPhoto({image_url: null});
+  await new Promise(setImmediate);
+  finishReview({rows: [draft], canonical_categories: [{id: 7, name: 'Fans'}]});
+  await new Promise(setImmediate);
+  assert.equal(get('Price for row 11').value, '1250');
+  assert.ok(get('Add photo for PF-450'));
+  assert.equal(get('Approve PF-450').checked, false);
 });
 
 test('a brochure draft displays specifications and can be priced before publishing', async () => {
