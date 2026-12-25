@@ -115,8 +115,11 @@ class CatalogueItemStar(APIView):
         return Response({'id': item.pk, 'is_starred': item.is_starred})
 
 
+MAX_PRIORITY_ORDER = 2147483647
+
+
 class PriorityOrderInput(serializers.Serializer):
-    priority_order = serializers.IntegerField(min_value=1, max_value=2147483647, allow_null=True)
+    priority_order = serializers.IntegerField(min_value=1, max_value=MAX_PRIORITY_ORDER, allow_null=True)
 
 
 class PriorityRowInput(PriorityOrderInput):

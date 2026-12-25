@@ -1048,6 +1048,43 @@ class CatalogueExtractionTests(TestCase):
         self.assertEqual(self.client.post(url, {'image': upload('red', 'PNG')}, format='multipart').status_code, 409)
         self.assertEqual(self.client.delete(url).status_code, 409)
 
+    def test_extraction_publish_ranks_and_stars_items_and_clears_only_the_rank(self):
+        endpoint = self.base + 'drafts/commit/'
+
+        def publish(code, **changes):
+            draft = self.document.draft_items.create(page=1, name=f'Product {code}', product_code=code)
+            return self.client.post(endpoint, {'rows': [{
+                'id': draft.pk, 'approved': True, 'name': draft.name, 'product_code': code,
+                'price_per_unit': '10', 'brand_category': self.association.pk, **changes,
+            }]}, format='json')
+
+        self.assertEqual(publish('RANK', priority=0).status_code, 400)
+        self.assertFalse(Product.objects.filter(code='RANK').exists())
+        for code, changes in (
+            ('RANK', {'priority': 2}),
+            ('FIRST', {'priority': 1}),
+            ('PLAIN', {'priority': None}),
+            ('PLAIN', {'priority': 3}),
+        ):
+            response = publish(code, **changes)
+            self.assertEqual(response.status_code, 201, response.data)
+            item = Product.objects.get(code=code)
+            self.assertEqual(item.priority_order, changes['priority'])
+            self.assertEqual(item.is_starred, changes['priority'] is not None)
+        ranked = Product.objects.get(code='RANK')
+        starred_at = ranked.starred_at
+        self.assertIsNotNone(starred_at)
+        response = publish('RANK')
+        self.assertEqual(response.status_code, 201, response.data)
+        ranked.refresh_from_db()
+        self.assertEqual(ranked.priority_order, 2)
+        response = publish('RANK', priority=None)
+        self.assertEqual(response.status_code, 201, response.data)
+        ranked.refresh_from_db()
+        self.assertIsNone(ranked.priority_order)
+        self.assertTrue(ranked.is_starred)
+        self.assertEqual(ranked.starred_at, starred_at)
+
     def test_upload_extract_review_commit_and_file_preservation(self):
         self.document.brand_name = 'ANCHOR'
         self.document.save(update_fields=['brand_name'])
@@ -1083,7 +1120,7 @@ class CatalogueExtractionTests(TestCase):
         self.assertEqual((self.root / media.storage_name).read_bytes(), (self.root / draft.image.name).read_bytes())
         self.assertEqual(DraftCatalogueItem.objects.get(pk=rows[1]['id']).status, 'DISCARDED')
         protected = self.client.delete(self.base + 'delete/')
-        self.assertContains(protected, 'linked to published catalogue items', status_code=409)
+        self.assertContains(protected, 'This PDF has published extraction records.', status_code=409)
         self.assertTrue((self.root / draft.image.name).is_file())
         self.assertTrue((self.root / self.document.file.name).is_file())
         self.assertEqual(anon.get('/api/v1/catalogue/items/').data['count'], 1)

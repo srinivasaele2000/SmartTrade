@@ -20,7 +20,7 @@ from rest_framework.views import APIView
 from companies.permissions import HasStaffPermission
 from .brands import brand_metadata, eligible_brands, get_or_provision_verified_brand, resolve_document_brand
 from .identity import brand_products, catalogue_identity, lock_catalogue_brands
-from .items import ItemFields, ItemOutput, catalogue_product
+from .items import MAX_PRIORITY_ORDER, ItemFields, ItemOutput, catalogue_product
 from .pdf_inspection import stored_page_count
 from .media import storage, validate_file, validate_image
 from .views import eligible_products
@@ -116,6 +116,7 @@ class ReviewRow(serializers.Serializer):
     category_id = serializers.IntegerField(min_value=1, required=False)
     sub_category = serializers.CharField(max_length=120, required=False, allow_blank=True)
     pack_size = DraftPackSize(required=False)
+    priority = serializers.IntegerField(min_value=1, max_value=MAX_PRIORITY_ORDER, allow_null=True, required=False)
 
 
 class ReviewInput(serializers.Serializer):
@@ -500,8 +501,10 @@ class CommitDrafts(StaffExtraction):
                         key = (product.brand_category.brand_id, catalogue_identity(product.code, product.name))
                         if key in code_rows:
                             existing.setdefault(key, product)
+                requested_priorities = {row['id']: row['priority'] for row in rows if 'priority' in row}
                 inserts, updates = [], []
-                for _, product, _ in approved:
+                priority_updates = {}
+                for draft, product, _ in approved:
                     key = (product.brand_category.brand_id, catalogue_identity(product.code, product.name))
                     previous = existing.get(key)
                     if previous:
@@ -510,12 +513,27 @@ class CommitDrafts(StaffExtraction):
                         product.specifications = {**previous.specifications, **product.specifications}
                         product.updated_at = now()
                         updates.append(product)
+                        if draft.pk in requested_priorities:
+                            priority_updates[product.pk] = requested_priorities[draft.pk]
                     else:
+                        product.priority_order = requested_priorities.get(draft.pk)
+                        if product.priority_order is not None:
+                            product.is_starred = True
+                            product.starred_at = now()
                         inserts.append(product)
                 Product.objects.bulk_create(inserts)
                 if updates:
                     Product.objects.bulk_update(updates, ['brand_category', 'name', 'specifications',
                                                           'catalogue_price', 'currency', 'state', 'updated_at'])
+                if priority_updates:
+                    # The item updates above already hold row locks. Preserve current stars when clearing a rank.
+                    ranked = list(Product.objects.filter(pk__in=priority_updates))
+                    for product in ranked:
+                        product.priority_order = priority_updates[product.pk]
+                        if product.priority_order is not None and not product.is_starred:
+                            product.is_starred = True
+                            product.starred_at = now()
+                    Product.objects.bulk_update(ranked, ['priority_order', 'is_starred', 'starred_at'])
                 updated_ids = {product.pk for product in updates}
                 images = {media.product_id: media for media in ProductMedia.objects.filter(
                     product_id__in=updated_ids, kind=ProductMedia.Kind.IMAGE,

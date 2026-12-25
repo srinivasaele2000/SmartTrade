@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
 import {inr} from '../src/india.ts';
+import * as priorityRank from '../src/priorityRank.ts';
 
 test('priority items render starred results, preview ranks on blur, then save and reload', async () => {
   const jsx = (type, props) => ({type, props});
@@ -27,6 +28,7 @@ test('priority items render starred results, preview ranks on blur, then save an
       for (const row of requests.at(-1)[2].items) items.find(item => item.id === row.id).priority_order = row.priority_order;
     }},
     './india': {inr},
+    './priorityRank': priorityRank,
     './useAdminPage': {useAdminPage(_base, _token, path, query) {
       assert.equal(path, '/catalogue/items/');
       assert.equal(new URLSearchParams(query).get('starred'), 'true');

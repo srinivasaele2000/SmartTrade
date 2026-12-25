@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {ApiError, apiResponse, requestApi} from './api';
+import {priorityRankMessage, rankNumber, rankValid} from './priorityRank';
 
 type Draft = {
   id: number; page: number; name: string; product_code: string; hsn_sac_code: string;
@@ -11,8 +12,8 @@ type Draft = {
 type CanonicalCategory = {id: number; name: string};
 type Category = {id: number; category__name: string; brand__company__legal_name?: string; canonical?: boolean};
 const categoryKey = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-type RowEdits = Partial<Draft & {association: string}>;
-type Row = Draft & {approved: boolean; association: string; edits?: RowEdits};
+type RowEdits = Partial<Draft & {association: string; priorityText: string}>;
+type Row = Draft & {approved: boolean; association: string; priorityText?: string; edits?: RowEdits};
 type PageSummary = {page: number; items: number; thumbnails: number; mode?: string; vision_fallback?: string; reason?: string};
 type Diagnostics = {status?: string; pages_scanned?: number; items_extracted?: number; cropped_thumbnails_attached?: number;
   pages?: PageSummary[]; skipped_pages?: {page: number; reason: string}[]; warnings?: string[]; error?: string};
@@ -418,6 +419,7 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
     const issues: string[] = [];
     if (!row.name?.trim()) issues.push('enter a name');
     if (!row.product_code.trim().toLowerCase()) issues.push('enter a code');
+    if (!rankValid(row.priorityText ?? '')) issues.push(priorityRankMessage);
     if (!/^(?:[0-9]+(?:\.[0-9]{0,4})?|\.[0-9]{1,4})$/.test(row.price_per_unit?.trim() ?? '') ||
         (row.price_per_unit?.trim().split('.')[0].replace(/^0+/, '').length ?? 0) > 14) {
       issues.push('enter a non-negative unit price with up to 14 whole digits and 4 decimal places');
@@ -509,6 +511,10 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
         ...(categoriesById.get(row.association)?.canonical
           ? {category_id: Number(row.association)} : {brand_category: Number(row.association)}),
         sub_category: row.sub_category, pack_size: row.pack_size,
+        ...(row.priorityText !== undefined && {
+          priority: rankNumber(row.priorityText),
+          ...(row.priorityText !== '' && {is_starred: true}),
+        }),
       }));
       const result = await requestApi<{items: unknown[]; discarded: number; resolved_brand?: ReviewBrand; published_for_brand?: number; published_from_document?: number}>(baseUrl, path + 'drafts/commit/', token, {
         method: 'POST', body: JSON.stringify({rows: batch, ...(chosenBrand && {brand_id: chosenBrand.id})}), signal: controller.signal,
@@ -672,14 +678,14 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
       </div>}
       <div className="onboarding-table"><table className="catalogue-review-table">
         <caption>Select the products you want to publish. Unselected drafts stay available for review.</caption>
-        <colgroup>{['approve', 'page', 'image', 'name', 'code', 'hsn', 'price', 'category'].map(column =>
+        <colgroup>{['approve', 'page', 'image', 'name', 'code', 'hsn', 'price', 'priority', 'category'].map(column =>
           <col key={column} className={'catalogue-review-col-' + column} />)}</colgroup>
         <thead><tr><th scope="col">Approve<br />
           <input type="checkbox" aria-label="Select all eligible rows" checked={allSelected}
             disabled={busy || !eligibleCount}
             title={!eligibleCount && pending.length ? 'All draft product codes are already in the catalogue.' : undefined}
             ref={input => {if (input) input.indeterminate = partiallySelected;}} onChange={toggleAll} />
-        </th>{['Page', 'Image', 'Name', 'Item code', 'HSN / SAC', 'Unit price (₹)', 'Category'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
+        </th>{['Page', 'Image', 'Name', 'Item code', 'HSN / SAC', 'Unit price (₹)', 'Priority', 'Category'].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
         <tbody>{rows.map(row => {
           const editable = row.status === 'DRAFT' && !busy;
           const photo = photoRequests[row.id];
@@ -737,6 +743,14 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
             <td><input aria-label={'Price for row ' + row.id} type="text" inputMode="decimal" value={row.price_per_unit ?? ''}
               pattern={row.approved ? '[0-9]+([.][0-9]{1,4})?' : undefined} required={row.approved} disabled={!editable}
               onChange={event => update(row.id, {price_per_unit: event.target.value})} /></td>
+            <td><input aria-label={`Priority for row ${row.id}`} type="text" inputMode="numeric" maxLength={10}
+              placeholder="Unranked" value={row.priorityText ?? ''} disabled={!editable}
+              aria-invalid={!rankValid(row.priorityText ?? '')}
+              aria-describedby={!rankValid(row.priorityText ?? '') ? `priority-error-${row.id}` : undefined}
+              onChange={event => update(row.id, {priorityText: event.target.value})} />
+              {!rankValid(row.priorityText ?? '') ? <small id={`priority-error-${row.id}`}>{priorityRankMessage}</small>
+                : row.priorityText && <span className="status-pill catalogue-review-code-badge">★ Starred</span>}
+            </td>
             <td>{row.category && <div>{row.category}</div>}
               {row.status === 'DRAFT' && <select aria-label={'Category for row ' + row.id} value={row.association}
                 disabled={!editable} required={row.approved} onChange={event => {

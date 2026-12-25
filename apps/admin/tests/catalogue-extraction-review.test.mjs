@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import test from 'node:test';
 import ts from 'typescript';
+import * as priorityRank from '../src/priorityRank.ts';
 
 const require = createRequire(import.meta.url);
 const jsx = require('react/jsx-runtime');
@@ -44,6 +45,7 @@ function review(categories = [{id: 7, category__name: 'Switches', brand__company
     },
     'react/jsx-runtime': jsx,
     './api': {requestApi, ApiError: TestApiError},
+    './priorityRank': priorityRank,
   };
   const module = {exports: {}};
   new Function('require', 'module', 'exports', compiled)(name => imports[name], module, module.exports);
@@ -316,6 +318,33 @@ test('individual checkbox toggles an existing code and submits only the checked 
   await get('Publish catalogue items').onSubmit({preventDefault() {}});
   assert.deepEqual(payload.rows.map(row => [row.id, row.approved]), [[12, true]]);
   assert.equal(get('Approve new').checked, false);
+});
+
+test('extraction priority auto-stars a valid row, blocks invalid ranks and submits a clear as null', async () => {
+  const calls = [];
+  const fixture = () => review(undefined, async (_base, _path, _token, options) => {
+    calls.push(JSON.parse(options.body).rows[0]);
+    return {items: [{id: 19}], discarded: 0};
+  });
+  for (const clear of [false, true]) {
+    const get = fixture();
+    get('Approve one').onChange({target: {checked: true}});
+    get('Priority for row 1').onChange({target: {value: '0'}});
+    assert.equal(get('Priority for row 1')['aria-invalid'], true);
+    assert.equal(get('Publish selected items (1)').disabled, true);
+    get('Priority for row 1').onChange({target: {value: '2'}});
+    assert.ok(get('★ Starred'));
+    if (clear) {
+      get('Priority for row 1').onChange({target: {value: ''}});
+      assert.equal(get('★ Starred'), undefined);
+    }
+    assert.equal(get('Publish selected items (1)').disabled, false);
+    await get('Publish catalogue items').onSubmit({preventDefault() {}});
+  }
+  assert.equal(calls[0].priority, 2);
+  assert.equal(calls[0].is_starred, true);
+  assert.equal(calls[1].priority, null);
+  assert.equal(calls[1].is_starred, undefined);
 });
 
 test('structured API errors highlight and scroll to the exact draft IDs', async () => {

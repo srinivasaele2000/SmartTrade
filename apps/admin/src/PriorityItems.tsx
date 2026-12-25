@@ -2,15 +2,13 @@ import {useState, type FormEvent} from 'react';
 import {requestApi} from './api';
 import {useAdminPage} from './useAdminPage';
 import {inr} from './india';
+import {priorityRankMessage, rankNumber, rankValid} from './priorityRank';
 
 type Item = {
   id: number; name: string; product_code: string; hsn_sac_code: string; brand_name: string; category_name: string;
   image_url: string | null; price_per_unit: string | null; priority_order: number | null;
 };
 const path = '/catalogue/items/';
-const maxRank = 2147483647;
-const rankValid = (value: string) => value === '' || (/^[1-9][0-9]*$/.test(value) && Number(value) <= maxRank);
-const rankNumber = (value: string) => value === '' ? null : Number(value);
 
 export default function PriorityItems({baseUrl, token, allowed}: {baseUrl: string; token: string; allowed: boolean}) {
   const [query, setQuery] = useState('');
@@ -74,7 +72,7 @@ export default function PriorityItems({baseUrl, token, allowed}: {baseUrl: strin
     </div>
     {!!changes.length && <p role="status">{changes.length} unsaved {changes.length === 1 ? 'change' : 'changes'}</p>}
     {(error || invalid || changes.length > 500) && <p role="alert">{error ||
-      (invalid ? 'Enter a whole priority number from 1 to 2,147,483,647, or leave it blank.' : 'Save up to 500 changes at a time.')}</p>}
+      (invalid ? priorityRankMessage : 'Save up to 500 changes at a time.')}</p>}
     {notice && <p role="status">{notice}</p>}
     {page.error ? <p role="alert">{page.error} <button type="button" className="btn-secondary" onClick={page.reload}>Try again</button></p>
       : !page.data ? <p role="status">Loading starred items…</p>
