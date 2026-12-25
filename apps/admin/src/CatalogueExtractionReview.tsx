@@ -8,6 +8,7 @@ type Draft = {
   image_url: string | null;
   pack_size?: {standard?: string; box_quantity?: string};
   sub_category?: string;
+  specifications?: Record<string, unknown>;
 };
 type CanonicalCategory = {id: number; name: string};
 type Category = {id: number; category__name: string; brand__company__legal_name?: string; canonical?: boolean};
@@ -420,8 +421,10 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
     if (!row.name?.trim()) issues.push('enter a name');
     if (!row.product_code.trim().toLowerCase()) issues.push('enter a code');
     if (!rankValid(row.priorityText ?? '')) issues.push(priorityRankMessage);
-    if (!/^(?:[0-9]+(?:\.[0-9]{0,4})?|\.[0-9]{1,4})$/.test(row.price_per_unit?.trim() ?? '') ||
-        (row.price_per_unit?.trim().split('.')[0].replace(/^0+/, '').length ?? 0) > 14) {
+    if (!row.price_per_unit?.trim()) {
+      issues.push('Enter a price to publish');
+    } else if (!/^(?:[0-9]+(?:\.[0-9]{0,4})?|\.[0-9]{1,4})$/.test(row.price_per_unit.trim()) ||
+        row.price_per_unit.trim().split('.')[0].replace(/^0+/, '').length > 14) {
       issues.push('enter a non-negative unit price with up to 14 whole digits and 4 decimal places');
     }
     const category = categoriesById.get(row.association);
@@ -722,6 +725,12 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
             <td><textarea rows={2} aria-label={'Name for row ' + row.id} value={row.name} maxLength={200} required={row.approved}
               disabled={!editable} onChange={event => update(row.id, {name: event.target.value})} />
               {rowErrors[row.id] && <p className="action-message error" aria-label={`Error for draft ${row.id}`}>{rowErrors[row.id]}</p>}
+              {row.specifications && Object.keys(row.specifications).length > 0 && <details>
+                <summary>Product specifications</summary>
+                <dl>{Object.entries(row.specifications).map(([label, value]) => <div key={label}>
+                  <dt>{label}</dt><dd>{typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')}</dd>
+                </div>)}</dl>
+              </details>}
               <details>
                 <summary>{[row.sub_category, row.pack_size?.standard && `Pack ${row.pack_size.standard}`,
                   row.pack_size?.box_quantity && `Box ${row.pack_size.box_quantity}`].filter(Boolean).join(' · ') || 'Sub-category and pack size'}</summary>
@@ -742,7 +751,11 @@ export default function CatalogueExtractionReview({baseUrl, token, documentKey, 
               pattern={row.approved ? '[0-9]{4,8}' : undefined} disabled={!editable} onChange={event => update(row.id, {hsn_sac_code: event.target.value})} /></td>
             <td><input aria-label={'Price for row ' + row.id} type="text" inputMode="decimal" value={row.price_per_unit ?? ''}
               pattern={row.approved ? '[0-9]+([.][0-9]{1,4})?' : undefined} required={row.approved} disabled={!editable}
-              onChange={event => update(row.id, {price_per_unit: event.target.value})} /></td>
+              aria-invalid={row.approved && !row.price_per_unit?.trim() || undefined}
+              aria-describedby={row.approved && !row.price_per_unit?.trim() ? `missing-price-${row.id}` : undefined}
+              onChange={event => update(row.id, {price_per_unit: event.target.value})} />
+              {row.approved && !row.price_per_unit?.trim() && <small id={`missing-price-${row.id}`}>Enter a price to publish</small>}
+            </td>
             <td><input aria-label={`Priority for row ${row.id}`} type="text" inputMode="numeric" maxLength={10}
               placeholder="Unranked" value={row.priorityText ?? ''} disabled={!editable}
               aria-invalid={!rankValid(row.priorityText ?? '')}

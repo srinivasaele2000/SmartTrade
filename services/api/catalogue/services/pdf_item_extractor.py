@@ -16,12 +16,13 @@ from pdfplumber.utils.exceptions import PdfminerException
 from pdfminer.pdftypes import PDFException
 from PIL import Image
 
-from .catalogue_layout import DIMENSION, FACT_COLUMNS, NOISE, SKU, brochure_rows, code_value, layout_rows, native_boxes, skip_reason
+from .catalogue_layout import DIMENSION, FACT_COLUMNS, NOISE, SKU, brochure_rows, code_value, layout_rows, lines_of, native_boxes, skip_reason
 from .catalogue_ocr import (
     MIN_NATIVE_TEXT, OCR_PAGE_SECONDS, RAPID_OCR_SECONDS, OCRPageTimeout, TextBox,
     native_text_quality, read_page, read_page_tesseract,
 )
 from .scanned_thumbnails import caption_key, crop_photo, crop_photos, left_gallery_photos, matching_caption
+from .spec_brochure import has_price_evidence, spec_cards
 
 
 HEADERS = {
@@ -78,6 +79,7 @@ class Candidate:
     caption_matched: bool = False
     gallery_crop: bool = False
     from_vision: bool = False
+    from_spec_brochure: bool = False
 
 
 def matching_image(row, images):
@@ -284,6 +286,17 @@ def brochure_candidates(document, page, boxes, images, page_number, family_hint)
     return candidates
 
 
+def spec_brochure_candidates(document, page, boxes, images, page_number):
+    candidates = []
+    for card in spec_cards(boxes, page.rect.width, page.rect.height):
+        photo = thumbnail(document, page, matching_image(card.bounds, images))
+        if photo is None:
+            photo = crop_photo(page, card.bounds, boxes)
+        candidates.append(Candidate(page_number, card.name[:200], card.code, '', None, card.section[:120], photo,
+                                    sub_category=card.section[:120], specifications=card.facts, from_spec_brochure=True))
+    return candidates
+
+
 def product_images(page, repeated):
     images = []
     for image in page.get_image_info(xrefs=True):
@@ -403,6 +416,8 @@ def extract_items(content, *, family_hint='', start_page=1, end_page=None, progr
             stats['warnings'].append('No priced SKU rows were found. Check that the selected pages contain a readable price table.')
         elif missing_hsn := sum(not row.hsn_sac_code for row in result):
             stats['warnings'].append(f'{missing_hsn} extracted items have no HSN/SAC code. Add it during review if available.')
+        if unpriced := sum(row.price_per_unit is None for row in result):
+            stats['warnings'].append(f'{unpriced} products were found without prices. Enter a price for each product you publish.')
         return result
     except CataloguePDFError:
         raise
@@ -410,7 +425,7 @@ def extract_items(content, *, family_hint='', start_page=1, end_page=None, progr
         raise CataloguePDFError('Could not read this PDF file. Please verify the file is a valid PDF.') from error
 
 
-def extract_ocr_page(document, page, page_number, family_hint, images, deadline, stats, context):
+def extract_ocr_page(document, page, page_number, family_hint, images, deadline, stats, context, *, selectable_boxes=()):
     stats['ocr_pages'] += 1
     stats['pages'][-1]['ocr'] = 'rapidocr'
     page_deadline = min(deadline, monotonic() + OCR_PAGE_SECONDS)
@@ -423,6 +438,7 @@ def extract_ocr_page(document, page, page_number, family_hint, images, deadline,
         stats['warnings'].append(f'Page {page_number}: RapidOCR could not read the page. Trying the fallback engine.')
         boxes = []
     has_text = bool(boxes)
+    sources = [selectable_boxes]
     for fallback in (False, True):
         if fallback:
             stats['pages'][-1]['ocr'] = 'tesseract'
@@ -432,6 +448,7 @@ def extract_ocr_page(document, page, page_number, family_hint, images, deadline,
                 stats['warnings'].append(f'Page {page_number}: {warning}')
             has_text |= bool(boxes)
         if boxes:
+            sources.append(boxes)
             stats['pages'][-1]['ocr_sample'] = [' '.join(box.text.split())[:96] for box in boxes[:4]]
         if reason := skip_reason(boxes):
             stats['skipped_pages'].append({'page': page_number, 'reason': reason})
@@ -450,6 +467,11 @@ def extract_ocr_page(document, page, page_number, family_hint, images, deadline,
             context.update(attempt_context)
             stats['product_sections'] += sections or 1
             return candidates, has_text
+    if not any(has_price_evidence(lines_of(source)) for source in sources):
+        for source in sources:
+            if candidates := spec_brochure_candidates(document, page, source, images, page_number):
+                stats['product_sections'] += 1
+                return candidates, has_text
     stats['skipped_pages'].append({'page': page_number, 'reason': 'no_priced_rows' if has_text else 'ocr_no_readable_text'})
     return [], has_text
 
@@ -479,6 +501,8 @@ def finish_page(result, start, stats, context):
                 caption_skus_found=len({item.product_code for item in unique.values() if item.caption_matched}),
                 gallery_crops=sum(item.gallery_crop for item in unique.values()))
     stats['caption_skus_found'] += page['caption_skus_found']
+    if unpriced := sum(item.price_per_unit is None for item in unique.values()):
+        page['unpriced_items'] = unpriced
     if stats['skipped_pages'] and stats['skipped_pages'][-1]['page'] == page['page']:
         page['reason'] = stats['skipped_pages'][-1]['reason']
     sample = page.pop('native_sample', [])
@@ -577,7 +601,8 @@ def _extract_items(content, family_hint, start_page, end_page, progress, stats, 
                     kind in {'fill-image', 'fill-path', 'stroke-path', 'fill-shade'}
                     for kind, _ in raster_page.get_bboxlog())):
                 used_ocr = True
-                candidates, ocr_text = extract_ocr_page(document, raster_page, page_number, family_hint, images, deadline, stats, context)
+                candidates, ocr_text = extract_ocr_page(document, raster_page, page_number, family_hint, images, deadline, stats, context,
+                                                        selectable_boxes=boxes if not glyph_garbage else ())
                 has_text |= ocr_text
                 result.extend(candidates)
                 stats['items_extracted'] = len(result)
@@ -664,11 +689,17 @@ def _extract_items(content, family_hint, start_page, end_page, progress, stats, 
                 stats['product_sections'] += bool(cards)
             if len(result) == page_start and has_outlined_or_scanned_content(raster_page):
                 used_ocr = True
-                candidates, ocr_text = extract_ocr_page(document, raster_page, page_number, family_hint, images, deadline, stats, context)
+                candidates, ocr_text = extract_ocr_page(document, raster_page, page_number, family_hint, images, deadline, stats, context,
+                                                        selectable_boxes=boxes)
                 has_text |= ocr_text
                 result.extend(candidates)
             elif len(result) == page_start:
-                stats['skipped_pages'].append({'page': page_number, 'reason': 'no_priced_rows'})
+                cards = spec_brochure_candidates(document, raster_page, boxes, images, page_number)
+                result.extend(cards)
+                if cards:
+                    stats['product_sections'] += 1
+                else:
+                    stats['skipped_pages'].append({'page': page_number, 'reason': 'no_priced_rows'})
             finish_page(result, page_start, stats, context)
             page.close()
         if progress is not None:

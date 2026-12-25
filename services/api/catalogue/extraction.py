@@ -239,9 +239,10 @@ class StaffExtraction(APIView):
                 rows_to_save = []
                 for candidate in candidates:
                     if (candidate.page, code_value(candidate.product_code).lower()) not in reviewed:
-                        clean_name, banner = (candidate.name, '') if candidate.from_vision else normalize_item_name(
-                            candidate.name, family_hint,
-                        )
+                        if candidate.from_vision or candidate.from_spec_brochure:
+                            clean_name, banner = candidate.name, ''
+                        else:
+                            clean_name, banner = normalize_item_name(candidate.name, family_hint)
                         if clean_name:
                             rows_to_save.append((candidate, clean_name, banner))
                 append = (batch['append'] and not batch['replace_on_items']) or not rows_to_save or (

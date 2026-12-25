@@ -1690,6 +1690,77 @@ class CatalogueExtractionTests(TestCase):
         self.assertEqual(Product.objects.get(code=draft.product_code).brand_category.brand_id,
                          self.document.resolved_brand_id)
 
+    def test_unpriced_spec_brochure_creates_reviewable_drafts_only_for_products(self):
+        stream = BytesIO()
+        pdf = canvas.Canvas(stream, pagesize=(600, 800))
+        for lines in (
+            ('REMI TECHNICAL CATALOGUE', 'Fans for every space', '2026'),
+            ('About Us', 'We manufacture and distribute electrical equipment.'),
+        ):
+            for index, text in enumerate(lines):
+                pdf.drawString(45, 740 - 22 * index, text)
+            pdf.showPage()
+        pdf.drawString(45, 745, 'DECORATIVE CEILING FANS')
+        for x, name, code, color in (
+            (45, 'SONIC Decorative Ceiling Fan', 'SO-1200', 'red'),
+            (340, 'Compact BLDC Ceiling Fan', 'RE-1200-BLDC', 'blue'),
+        ):
+            pdf.drawImage(ImageReader(Image.new('RGB', (40, 40), color)), x + 20, 585, 85, 95)
+            for index, text in enumerate((name, f'Model No: {code}', 'Sweep: 1200MM', 'Speed: 380 RPM',
+                                          'Power Input: 51 Watts', 'Air Delivery: 220 Cu.Mtr/Min')):
+                pdf.drawString(x, 555 - 21 * index, text)
+        pdf.showPage()
+        pdf.drawString(45, 745, 'PEDESTAL FANS')
+        pdf.drawImage(ImageReader(Image.new('RGB', (40, 40), 'green')), 65, 585, 85, 95)
+        for index, text in enumerate(('450 MM Pedestal Fan', 'PF-450', 'Sweep: 450MM', 'Speed: 1320 RPM', 'Blade: Aluminium')):
+            pdf.drawString(45, 555 - 21 * index, text)
+        pdf.showPage()
+        for index, text in enumerate(('Branch Offices', 'Pune: Unit PF-451, Industrial Road', 'Phone: 020-555555')):
+            pdf.drawString(45, 740 - 22 * index, text)
+        pdf.save()
+        self.document.file.save('fan-specs.pdf', ContentFile(stream.getvalue()))
+        self.document.page_count = 5
+        self.document.save(update_fields=['page_count'])
+        module = 'catalogue.services.pdf_item_extractor'
+        with patch(module + '.read_page', return_value=[]), patch(module + '.read_page_tesseract', return_value=([], '')):
+            response = self.client.post(self.base + 'extract/', {'start_page': 1, 'end_page': 5}, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        rows = {row['product_code']: row for row in response.data['rows']}
+        self.assertEqual(set(rows), {'SO-1200', 'RE-1200-BLDC', 'PF-450'})
+        for code, name, page, section, speed, color in (
+            ('SO-1200', 'SONIC Decorative Ceiling Fan', 3, 'DECORATIVE CEILING FANS', '380 RPM', (255, 0, 0)),
+            ('RE-1200-BLDC', 'Compact BLDC Ceiling Fan', 3, 'DECORATIVE CEILING FANS', '380 RPM', (0, 0, 255)),
+            ('PF-450', '450 MM Pedestal Fan', 4, 'PEDESTAL FANS', '1320 RPM', (0, 128, 0)),
+        ):
+            row = rows[code]
+            self.assertEqual((row['name'], row['page'], row['sub_category']), (name, page, section))
+            self.assertIsNone(row['price_per_unit'])
+            self.assertEqual(row['specifications']['Speed'], speed)
+            draft = DraftCatalogueItem.objects.get(pk=row['id'])
+            with draft.image.open('rb') as file, Image.open(file) as photo:
+                self.assertEqual(photo.getpixel((photo.width // 2, photo.height // 2)), color)
+        row = rows['SO-1200']
+        payload = {'rows': [{
+            'id': row['id'], 'approved': True, 'name': row['name'], 'product_code': row['product_code'],
+            'price_per_unit': '', 'brand_category': self.association.pk, 'priority': 1,
+        }]}
+        self.assertEqual(self.client.post(self.base + 'drafts/commit/', payload, format='json').status_code, 400)
+        payload['rows'][0]['price_per_unit'] = '1250'
+        published = self.client.post(self.base + 'drafts/commit/', payload, format='json')
+        self.assertEqual(published.status_code, 201, published.data)
+        product = Product.objects.get(code='SO-1200')
+        self.assertTrue(product.is_starred)
+        self.assertEqual(product.specifications['Air delivery'], '220 Cu.Mtr/Min')
+
+    def test_spec_fallback_does_not_promote_a_row_from_a_page_with_price_evidence(self):
+        stream = BytesIO()
+        pdf = canvas.Canvas(stream)
+        for index, text in enumerate(('SONIC Decorative Ceiling Fan', 'Model No: SO-1200',
+                                      'Sweep: 1200MM', 'Speed: 380 RPM', 'MRP')):
+            pdf.drawString(45, 700 - 22 * index, text)
+        pdf.save()
+        self.assertEqual(extract_items(stream.getvalue()), [])
+
     def test_visual_brochure_keeps_product_columns_and_photos_separate(self):
         stream = BytesIO()
         pdf = canvas.Canvas(stream, pagesize=(600, 800))

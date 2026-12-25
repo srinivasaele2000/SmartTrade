@@ -347,6 +347,29 @@ test('extraction priority auto-stars a valid row, blocks invalid ranks and submi
   assert.equal(calls[1].is_starred, undefined);
 });
 
+test('a brochure draft displays specifications and can be priced before publishing', async () => {
+  let payload;
+  const get = review(undefined, async (_base, _path, _token, options) => {
+    payload = JSON.parse(options.body);
+    return {items: [{id: 19}], discarded: 0};
+  }, [{id: 11, product_code: 'SO-1200', price_per_unit: null, status: 'DRAFT', association: '7',
+    specifications: {Sweep: '1200MM', Speed: '380 RPM'}}]);
+  assert.equal(get('Price for row 11').value, '');
+  assert.equal(get('Price for row 11').disabled, false);
+  assert.ok(get('Product specifications'));
+  assert.ok(get('380 RPM'));
+  get('Approve SO-1200').onChange({target: {checked: true}});
+  assert.ok(get('Enter a price to publish'));
+  assert.equal(get('Publish selected items (1)').disabled, true);
+  get('Approve SO-1200').onChange({target: {checked: false}});
+  assert.equal(get('Enter a price to publish'), undefined);
+  get('Price for row 11').onChange({target: {value: '1250.50'}});
+  get('Approve SO-1200').onChange({target: {checked: true}});
+  assert.equal(get('Publish selected items (1)').disabled, false);
+  await get('Publish catalogue items').onSubmit({preventDefault() {}});
+  assert.equal(payload.rows[0].price_per_unit, '1250.50');
+});
+
 test('structured API errors highlight and scroll to the exact draft IDs', async () => {
   const calls = [];
   const dialog = {querySelector(selector) {
